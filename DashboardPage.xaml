@@ -1,0 +1,228 @@
+﻿<UserControl x:Class="StraznikPracowni.DashboardPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Loaded="OnLoaded" Unloaded="OnUnloaded">
+    <UserControl.Resources>
+        <!-- Karta, którą można kliknąć (przejście do zakładki). -->
+        <Style x:Key="ClickCard" TargetType="Border" BasedOn="{StaticResource Card}">
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="#66FFFFFF" />
+                    <Setter Property="Background" Value="#CC27245A" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="StatValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Margin" Value="0,16,0,10" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style x:Key="SmallTile" TargetType="Border" BasedOn="{StaticResource IconTile}">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="CornerRadius" Value="11" />
+        </Style>
+
+        <!-- Pigułka na karcie komputera, kopiowana kliknięciem (adres IP). -->
+        <Style x:Key="CopyPill" TargetType="Button">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Margin" Value="0,0,8,6" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="#33FFFFFF" CornerRadius="11" Padding="11,4">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#55FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#22FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Wartość w „Szczegółach systemu”, kopiowana kliknięciem (adres MAC, brama). -->
+        <Style x:Key="CopyValue" TargetType="Button">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Margin" Value="-8,1,0,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="8,3">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="36,18,36,32">
+            <TextBlock Text="Pulpit" Style="{StaticResource H1}" />
+            <TextBlock x:Name="Greeting" Style="{StaticResource Caption}" FontSize="14" Margin="0,4,0,0" />
+
+            <!-- ============ Ten komputer ============ -->
+            <Border Margin="0,24,0,0" Background="{StaticResource HeroGradient}" CornerRadius="22" Padding="30,26"
+                    BorderBrush="#40FFFFFF" BorderThickness="1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="TEN KOMPUTER" FontSize="12" FontWeight="SemiBold" Opacity="0.75" />
+                        <TextBlock x:Name="ComputerName" FontSize="36" FontWeight="Bold" Margin="0,2,0,0"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="OsLine" FontSize="15" Opacity="0.9" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                        <WrapPanel Margin="0,16,0,0">
+                            <Button x:Name="IpButton" Style="{StaticResource CopyPill}" Click="Copy_Click"
+                                    ToolTip="Kliknij, aby skopiować adres IP" IsEnabled="False">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE839;" Style="{StaticResource Icon}" FontSize="13" />
+                                    <TextBlock x:Name="IpPill" Margin="8,0,0,0" FontWeight="SemiBold" />
+                                    <TextBlock Text="&#xE8C8;" Style="{StaticResource Icon}" FontSize="12" Opacity="0.7" Margin="10,0,0,0" />
+                                </StackPanel>
+                            </Button>
+                            <Border Style="{StaticResource Pill}" Background="#33FFFFFF" Margin="0,0,8,6">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE77B;" Style="{StaticResource Icon}" FontSize="13" />
+                                    <TextBlock x:Name="UserPill" Margin="8,0,0,0" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Border>
+                        </WrapPanel>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="&#xE7F4;" Style="{StaticResource Icon}" FontSize="92" Opacity="0.85"
+                               Margin="24,0,6,0" />
+                </Grid>
+            </Border>
+
+            <!-- ============ Zasoby na żywo ============ -->
+            <UniformGrid Columns="4" Margin="-7,11,-7,0">
+                <Border Style="{StaticResource Card}" Margin="7">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Border Style="{StaticResource SmallTile}" Background="{StaticResource CyanGradient}">
+                                <TextBlock Text="&#xE950;" Style="{StaticResource Icon}" Foreground="White" />
+                            </Border>
+                            <TextBlock Text="Procesor" Style="{StaticResource Caption}" FontSize="14" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock x:Name="CpuValue" Text="—" Style="{StaticResource StatValue}" />
+                        <ProgressBar x:Name="CpuMeter" Style="{StaticResource Meter}" Maximum="100" Foreground="{StaticResource CyanGradient}" />
+                        <TextBlock x:Name="CpuCaption" Style="{StaticResource Caption}" Margin="0,10,0,0" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="7">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Border Style="{StaticResource SmallTile}">
+                                <TextBlock Text="&#xE964;" Style="{StaticResource Icon}" Foreground="White" />
+                            </Border>
+                            <TextBlock Text="Pamięć RAM" Style="{StaticResource Caption}" FontSize="14" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock x:Name="RamValue" Text="—" Style="{StaticResource StatValue}" />
+                        <ProgressBar x:Name="RamMeter" Style="{StaticResource Meter}" Maximum="100" />
+                        <TextBlock x:Name="RamCaption" Style="{StaticResource Caption}" Margin="0,10,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="7">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Border Style="{StaticResource SmallTile}" Background="{StaticResource OrangeGradient}">
+                                <TextBlock Text="&#xEDA2;" Style="{StaticResource Icon}" Foreground="White" />
+                            </Border>
+                            <TextBlock x:Name="DiskTitle" Text="Dysk systemowy" Style="{StaticResource Caption}" FontSize="14" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock x:Name="DiskValue" Text="—" Style="{StaticResource StatValue}" />
+                        <ProgressBar x:Name="DiskMeter" Style="{StaticResource Meter}" Maximum="100" Foreground="{StaticResource OrangeGradient}" />
+                        <TextBlock x:Name="DiskCaption" Style="{StaticResource Caption}" Margin="0,10,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="7">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Border Style="{StaticResource SmallTile}" Background="{StaticResource GreenGradient}">
+                                <TextBlock Text="&#xE823;" Style="{StaticResource Icon}" Foreground="White" />
+                            </Border>
+                            <TextBlock Text="Czas pracy" Style="{StaticResource Caption}" FontSize="14" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock x:Name="UptimeValue" Text="—" Style="{StaticResource StatValue}" />
+                        <TextBlock x:Name="BootCaption" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- ============ Stan ochrony ============ -->
+            <TextBlock Text="Ochrona Strażnika" Style="{StaticResource H2}" Margin="0,22,0,0" />
+            <UniformGrid Columns="3" Margin="-7,7,-7,0">
+                <Border Style="{StaticResource ClickCard}" Margin="7" MouseLeftButtonUp="Web_Click">
+                    <StackPanel>
+                        <Grid>
+                            <Border Style="{StaticResource IconTile}" HorizontalAlignment="Left">
+                                <TextBlock Text="&#xE774;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+                            </Border>
+                            <Border x:Name="BrowserPill" Style="{StaticResource Pill}" HorizontalAlignment="Right">
+                                <TextBlock x:Name="BrowserPillText" FontSize="12" FontWeight="SemiBold" />
+                            </Border>
+                        </Grid>
+                        <TextBlock Text="Przeglądarki" Style="{StaticResource H2}" Margin="0,16,0,2" />
+                        <TextBlock Text="Chrome, Edge, Firefox, Opera" Style="{StaticResource Caption}" />
+                        <TextBlock Text="Zarządzaj  →" Foreground="{StaticResource CyanBrush}" FontWeight="SemiBold" Margin="0,14,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource ClickCard}" Margin="7" MouseLeftButtonUp="Personalization_Click">
+                    <StackPanel>
+                        <Grid>
+                            <Border Style="{StaticResource IconTile}" Background="{StaticResource PinkGradient}" HorizontalAlignment="Left">
+                                <TextBlock Text="&#xE8B9;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+                            </Border>
+                            <Border x:Name="WallpaperPill" Style="{StaticResource Pill}" HorizontalAlignment="Right">
+                                <TextBlock x:Name="WallpaperPillText" FontSize="12" FontWeight="SemiBold" />
+                            </Border>
+                        </Grid>
+                        <TextBlock Text="Tapeta pulpitu" Style="{StaticResource H2}" Margin="0,16,0,2" />
+                        <TextBlock x:Name="WallpaperCaption" Style="{StaticResource Caption}" />
+                        <TextBlock Text="Zarządzaj  →" Foreground="{StaticResource CyanBrush}" FontWeight="SemiBold" Margin="0,14,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource ClickCard}" Margin="7" MouseLeftButtonUp="Accounts_Click">
+                    <StackPanel>
+                        <Grid>
+                            <Border Style="{StaticResource IconTile}" Background="{StaticResource GreenGradient}" HorizontalAlignment="Left">
+                                <TextBlock Text="&#xE716;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+                            </Border>
+                            <TextBlock x:Name="AccountsCount" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       FontSize="26" FontWeight="Bold" />
+                        </Grid>
+                        <TextBlock Text="Konta użytkowników" Style="{StaticResource H2}" Margin="0,16,0,2" />
+                        <TextBlock x:Name="AccountsCaption" Style="{StaticResource Caption}" />
+                        <TextBlock Text="Zarządzaj  →" Foreground="{StaticResource CyanBrush}" FontWeight="SemiBold" Margin="0,14,0,0" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- ============ Szczegóły ============ -->
+            <TextBlock Text="Szczegóły systemu" Style="{StaticResource H2}" Margin="0,22,0,14" />
+            <Border Style="{StaticResource Card}">
+                <UniformGrid x:Name="Details" Columns="3" />
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

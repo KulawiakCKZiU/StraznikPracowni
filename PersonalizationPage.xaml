@@ -1,0 +1,256 @@
+﻿<UserControl x:Class="StraznikPracowni.PersonalizationPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <!-- Ramka grupy przycisków wyboru (segmentów). -->
+        <Style x:Key="SegmentHost" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource InputBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="13" />
+            <Setter Property="Padding" Value="3" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+        <Style x:Key="RowLabel" TargetType="StackPanel">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,16,0" />
+        </Style>
+
+        <!-- Kafelek wyboru tła (kolor / obraz / „Bez zmian”): ramka po najechaniu, biała ramka + znaczek po wybraniu. -->
+        <Style x:Key="Swatch" TargetType="RadioButton">
+            <Setter Property="Margin" Value="0,0,10,10" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="GroupName" Value="Wallpaper" />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="300" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid>
+                            <Border x:Name="Bd" CornerRadius="12" BorderThickness="2" BorderBrush="Transparent" Padding="2">
+                                <ContentPresenter />
+                            </Border>
+                            <Border x:Name="Check" Width="22" Height="22" CornerRadius="11" Background="White"
+                                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-6,-6,0" Visibility="Collapsed">
+                                <TextBlock Text="&#xE73E;" Style="{StaticResource Icon}" FontSize="11" Foreground="#4B2BFF" />
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#66FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="White" />
+                                <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="36,18,36,32">
+            <TextBlock Text="Personalizacja" Style="{StaticResource H1}" />
+            <TextBlock Style="{StaticResource Caption}" FontSize="14" Margin="0,4,0,0" TextWrapping="Wrap"
+                       Text="Ekran, motyw, pasek zadań i tapeta – dla wszystkich kont na tym komputerze. Przełącznik „Blokada zmiany” wyszarza te opcje w Ustawieniach Windows." />
+
+            <!-- ============ Ekran i uśpienie ============ -->
+            <Border Style="{StaticResource Card}" Margin="0,24,0,0" Padding="26,24">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource IconTile}" Background="{StaticResource CyanGradient}">
+                            <TextBlock Text="&#xE7F4;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="Ekran i uśpienie" Style="{StaticResource H2}" />
+                            <TextBlock Text="Żeby ekrany w sali były zawsze widoczne, ustaw wszystko na „Nigdy” / „Wyłączony”."
+                                       Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <CheckBox x:Name="ScreenLock" Grid.Column="2" Style="{StaticResource Switch}" Margin="12,0,0,0"
+                                  Content="Blokada zmiany" Click="ScreenLock_Click" />
+                    </Grid>
+
+                    <Grid Margin="0,22,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="210" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="14" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="14" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Style="{StaticResource RowLabel}">
+                            <TextBlock Text="Wyłączanie ekranu" FontWeight="SemiBold" />
+                            <TextBlock Text="cały komputer" Style="{StaticResource Caption}" />
+                        </StackPanel>
+                        <Border Grid.Column="1" Style="{StaticResource SegmentHost}">
+                            <StackPanel x:Name="DisplayOptions" Orientation="Horizontal" />
+                        </Border>
+
+                        <StackPanel Grid.Row="2" Style="{StaticResource RowLabel}">
+                            <TextBlock Text="Wygaszacz ekranu" FontWeight="SemiBold" />
+                            <TextBlock Text="każde konto" Style="{StaticResource Caption}" />
+                        </StackPanel>
+                        <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource SegmentHost}">
+                            <StackPanel x:Name="SaverOptions" Orientation="Horizontal" />
+                        </Border>
+
+                        <StackPanel Grid.Row="4" Style="{StaticResource RowLabel}">
+                            <TextBlock Text="Uśpienie komputera" FontWeight="SemiBold" />
+                            <TextBlock Text="cały komputer" Style="{StaticResource Caption}" />
+                        </StackPanel>
+                        <Border Grid.Row="4" Grid.Column="1" Style="{StaticResource SegmentHost}">
+                            <StackPanel x:Name="SleepOptions" Orientation="Horizontal" />
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- ============ Motyw systemu ============ -->
+            <Border Style="{StaticResource Card}" Margin="0,18,0,0" Padding="26,24">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource IconTile}" Background="{StaticResource OrangeGradient}">
+                            <TextBlock Text="&#xE793;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="Motyw systemu" Style="{StaticResource H2}" />
+                            <TextBlock Text="Jasny lub ciemny wygląd Windows i aplikacji" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <CheckBox x:Name="ThemeLock" Grid.Column="2" Style="{StaticResource Switch}" Margin="12,0,0,0"
+                                  Content="Blokada zmiany" Click="ThemeLock_Click" />
+                    </Grid>
+
+                    <Border Style="{StaticResource SegmentHost}" Margin="0,20,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="LightTheme" Style="{StaticResource Segment}" GroupName="Theme" Height="40"
+                                         Checked="Theme_Changed">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE706;" Style="{StaticResource Icon}" />
+                                    <TextBlock Text="Jasny" Margin="8,0,4,0" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="DarkTheme" Style="{StaticResource Segment}" GroupName="Theme" Height="40"
+                                         Checked="Theme_Changed">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE708;" Style="{StaticResource Icon}" />
+                                    <TextBlock Text="Ciemny" Margin="8,0,4,0" />
+                                </StackPanel>
+                            </RadioButton>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource Caption}" Margin="2,12,0,0" TextWrapping="Wrap"
+                               Text="Na Twoim koncie zmiana działa od razu, na pozostałych – po ponownym zalogowaniu." />
+                </StackPanel>
+            </Border>
+
+            <!-- ============ Pasek zadań ============ -->
+            <Border Style="{StaticResource Card}" Margin="0,18,0,0" Padding="26,24">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource IconTile}" Background="{StaticResource GreenGradient}">
+                            <TextBlock Text="&#xE8A9;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="Pasek zadań" Style="{StaticResource H2}" />
+                            <TextBlock Text="Przyciski na pasku zadań – na wszystkich kontach" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <CheckBox x:Name="TaskbarLock" Grid.Column="2" Style="{StaticResource Switch}" Margin="12,0,0,0"
+                                  Content="Blokada zmiany" Click="Taskbar_Changed" />
+                    </Grid>
+
+                    <Grid Margin="0,22,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="210" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="14" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="14" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Style="{StaticResource RowLabel}">
+                            <TextBlock Text="Wyszukaj" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <Border Grid.Column="1" Style="{StaticResource SegmentHost}">
+                            <StackPanel x:Name="SearchOptions" Orientation="Horizontal" />
+                        </Border>
+
+                        <StackPanel Grid.Row="2" Style="{StaticResource RowLabel}">
+                            <TextBlock Text="Widok zadań" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource SegmentHost}">
+                            <StackPanel x:Name="TaskViewOptions" Orientation="Horizontal" />
+                        </Border>
+
+                        <StackPanel Grid.Row="4" Style="{StaticResource RowLabel}">
+                            <TextBlock Text="Widżety" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <Border Grid.Row="4" Grid.Column="1" Style="{StaticResource SegmentHost}">
+                            <StackPanel x:Name="WidgetsOptions" Orientation="Horizontal" />
+                        </Border>
+                    </Grid>
+                    <TextBlock Style="{StaticResource Caption}" Margin="2,14,0,0" TextWrapping="Wrap"
+                               Text="Na Twoim koncie zmiana działa od razu, na pozostałych – po ponownym zalogowaniu. Ukryte widżety są wyłączone dla wszystkich i nie da się ich włączyć niezależnie od blokady." />
+                </StackPanel>
+            </Border>
+
+            <!-- ============ Tapeta ============ -->
+            <Border Style="{StaticResource Card}" Margin="0,18,0,0" Padding="26,24">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource IconTile}" Background="{StaticResource PinkGradient}">
+                            <TextBlock Text="&#xE8B9;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="Tapeta pulpitu" Style="{StaticResource H2}" />
+                            <TextBlock x:Name="WallpaperCaption" Text="Tło pulpitu dla wszystkich kont" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <CheckBox x:Name="WallpaperLock" Grid.Column="2" Style="{StaticResource Switch}" Margin="12,0,0,0"
+                                  Content="Blokada zmiany" Click="WallpaperLock_Click" />
+                    </Grid>
+
+                    <TextBlock Text="Jednolity kolor" Style="{StaticResource Caption}" FontWeight="SemiBold" Margin="0,22,0,10" />
+                    <WrapPanel x:Name="ColorOptions" />
+
+                    <TextBlock Text="Tapety systemowe" Style="{StaticResource Caption}" FontWeight="SemiBold" Margin="0,12,0,10" />
+                    <WrapPanel x:Name="ImageOptions">
+                        <TextBlock x:Name="ImagesLoading" Text="Wczytywanie tapet…" Style="{StaticResource Caption}" Margin="0,0,0,10" />
+                    </WrapPanel>
+
+                    <TextBlock Style="{StaticResource Caption}" Margin="2,4,0,0" TextWrapping="Wrap"
+                               Text="„Bez zmian” zostawia każdemu jego tapetę. Z blokadą wybrane tło jest wymuszone i uczeń nie może go zmienić; bez blokady – tło zostaje ustawione, ale można je zmienić. Na Twoim koncie zmiana działa od razu, na pozostałych – po ponownym zalogowaniu." />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

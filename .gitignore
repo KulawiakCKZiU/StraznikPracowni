@@ -1,0 +1,11 @@
+# Pliki z kompilacji – powstają przy każdym „dotnet build”
+bin/
+obj/
+
+# Gotowy plik .exe do rozdania – budowany z kodu (dotnet build -c Release)
+Gotowy/
+
+# Pliki Visual Studio / edytorów
+.vs/
+*.user
+.claude/

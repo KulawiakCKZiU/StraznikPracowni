@@ -1,0 +1,81 @@
+<Window x:Class="StraznikPracowni.AccountEditWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindowStyle}"
+        Title="Konto użytkownika" Width="520" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="32,30,32,28">
+        <StackPanel Orientation="Horizontal">
+            <Border Style="{StaticResource IconTile}">
+                <TextBlock x:Name="HeaderGlyph" Text="&#xE77B;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+            </Border>
+            <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock x:Name="HeaderText" Text="Nowe konto" Style="{StaticResource H2}" FontSize="21" />
+                <TextBlock x:Name="HeaderCaption" Text="Lokalne konto na tym komputerze" Style="{StaticResource Caption}" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Dane konta -->
+        <TextBlock Text="Nazwa konta (login)" Style="{StaticResource Caption}" Margin="0,26,0,7" />
+        <TextBox x:Name="NameBox" Style="{StaticResource Input}" MaxLength="20" />
+
+        <TextBlock Text="Pełna nazwa (opcjonalnie, np. imię i nazwisko)" Style="{StaticResource Caption}" Margin="0,16,0,7" />
+        <TextBox x:Name="FullNameBox" Style="{StaticResource Input}" />
+
+        <!-- Hasło -->
+        <Grid Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="Hasło" Style="{StaticResource Caption}" Margin="0,0,0,7" />
+                <PasswordBox x:Name="PasswordBox" Style="{StaticResource PasswordInput}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="Powtórz hasło" Style="{StaticResource Caption}" Margin="0,0,0,7" />
+                <PasswordBox x:Name="PasswordBox2" Style="{StaticResource PasswordInput}" />
+            </StackPanel>
+        </Grid>
+        <TextBlock x:Name="PasswordHint" Style="{StaticResource Caption}" Margin="2,8,0,0"
+                   Text="Puste hasło = logowanie bez hasła." />
+        <CheckBox x:Name="ClearPassword" Style="{StaticResource Switch}" Content="Usuń hasło (logowanie bez hasła)"
+                  Margin="0,10,0,0" Visibility="Collapsed" Checked="ClearPassword_Changed" Unchecked="ClearPassword_Changed" />
+
+        <!-- Typ konta -->
+        <TextBlock Text="Typ konta" Style="{StaticResource Caption}" Margin="0,18,0,7" />
+        <Border Background="{StaticResource InputBrush}" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1"
+                CornerRadius="13" Padding="4" HorizontalAlignment="Left">
+            <StackPanel Orientation="Horizontal">
+                <RadioButton x:Name="StandardRadio" Style="{StaticResource Segment}" GroupName="Type" IsChecked="True"
+                             Content="Standardowe (uczeń)" />
+                <RadioButton x:Name="AdminRadio" Style="{StaticResource Segment}" GroupName="Type" Content="Administrator" />
+            </StackPanel>
+        </Border>
+
+        <!-- Opcje -->
+        <TextBlock Text="Opcje" Style="{StaticResource Caption}" Margin="0,18,0,3" />
+        <CheckBox x:Name="EnabledSwitch" Style="{StaticResource Switch}" IsChecked="True" Content="Konto aktywne (można się logować)" />
+        <CheckBox x:Name="NeverExpiresSwitch" Style="{StaticResource Switch}" IsChecked="True" Content="Hasło nigdy nie wygasa" />
+        <CheckBox x:Name="CannotChangeSwitch" Style="{StaticResource Switch}" Content="Użytkownik nie może zmienić hasła" />
+
+        <TextBlock x:Name="RenameHint" Style="{StaticResource Caption}" Margin="2,10,0,0" TextWrapping="Wrap" Visibility="Collapsed"
+                   Text="Zmiana nazwy konta nie zmienia nazwy folderu profilu (C:\Users\…)." />
+
+        <!-- Błąd walidacji / zapisu -->
+        <Border x:Name="ErrorBox" Margin="0,18,0,0" Padding="14,10" CornerRadius="12" Background="#33FF1F7A"
+                BorderBrush="#66FF1F7A" BorderThickness="1" Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE7BA;" Style="{StaticResource Icon}" Foreground="#FF7AAE" VerticalAlignment="Top" Margin="0,2,0,0" />
+                <TextBlock x:Name="ErrorText" Foreground="#FFB3CF" TextWrapping="Wrap" Margin="10,0,0,0" MaxWidth="400" />
+            </StackPanel>
+        </Border>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+            <Button Content="Anuluj" Style="{StaticResource GhostButton}" MinWidth="110" IsCancel="True" />
+            <Button x:Name="SaveButton" Content="Utwórz konto" Style="{StaticResource PrimaryButton}" MinWidth="140"
+                    Margin="10,0,0,0" IsDefault="True" Click="Save_Click" />
+        </StackPanel>
+    </StackPanel>
+</Window>
