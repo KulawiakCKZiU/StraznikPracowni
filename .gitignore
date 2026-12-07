@@ -2,8 +2,7 @@
 bin/
 obj/
 
-# Gotowy plik .exe do rozdania – budowany z kodu (dotnet build -c Release)
-Gotowy/
+# Folder Gotowy/ (plik .exe do rozdania) JEST w repozytorium – gotowiec do pobrania bez kompilacji.
 
 # Pliki Visual Studio / edytorów
 .vs/
