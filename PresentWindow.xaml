@@ -1,0 +1,135 @@
+<Window x:Class="StraznikPracowni.PresentWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindowStyle}"
+        Title="Prezentacja" Width="800" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Window.Resources>
+        <!-- Przełącznik „Cały ekran / Jedno okno” -->
+        <Style x:Key="SourceTab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="GroupName" Value="Source" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="9" Padding="16,7">
+                            <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource PrimaryGradient}" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Kafelek źródła: miniatura + nazwa -->
+        <Style x:Key="SourceItem" TargetType="ListBoxItem">
+            <Setter Property="Margin" Value="0,0,12,12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Width="230" Background="#14FFFFFF" BorderBrush="{StaticResource BorderBrush}"
+                                BorderThickness="2" CornerRadius="12" Padding="8">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource CyanBrush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource SelectedBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="SourceTemplate">
+            <StackPanel>
+                <Border Height="118" Background="#66000000" CornerRadius="7">
+                    <Grid>
+                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="30"
+                                   Foreground="{StaticResource TextDimBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Image Source="{Binding Preview}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Grid>
+                </Border>
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" Margin="2,8,2,0" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Title}" />
+                <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Caption}" FontSize="12" Margin="2,1,2,0"
+                           TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </DataTemplate>
+    </Window.Resources>
+
+    <StackPanel Margin="32,30,32,28">
+        <StackPanel Orientation="Horizontal">
+            <Border Style="{StaticResource IconTile}" Background="{StaticResource CyanGradient}">
+                <TextBlock Text="&#xE7F4;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+            </Border>
+            <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Prezentacja" Style="{StaticResource H2}" FontSize="21" />
+                <TextBlock x:Name="HeaderCaption" Style="{StaticResource Caption}" />
+            </StackPanel>
+        </StackPanel>
+
+        <Border Background="#14FFFFFF" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="12"
+                Padding="3" HorizontalAlignment="Left" Margin="0,22,0,14">
+            <StackPanel Orientation="Horizontal">
+                <RadioButton x:Name="ScreensTab" Style="{StaticResource SourceTab}" IsChecked="True" Checked="Tab_Checked">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE7F4;" Style="{StaticResource Icon}" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                        <TextBlock Text="Cały ekran" Margin="8,0,0,0" />
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton x:Name="WindowsTab" Style="{StaticResource SourceTab}" Checked="Tab_Checked">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE737;" Style="{StaticResource Icon}" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                        <TextBlock Text="Jedno okno" Margin="8,0,0,0" />
+                    </StackPanel>
+                </RadioButton>
+            </StackPanel>
+        </Border>
+
+        <Grid>
+        <ListBox x:Name="Sources" Background="Transparent" Foreground="{StaticResource TextBrush}" BorderThickness="0" Height="400" Padding="0"
+                 ItemContainerStyle="{StaticResource SourceItem}" ItemTemplate="{StaticResource SourceTemplate}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="Sources_SelectionChanged"
+                 MouseDoubleClick="Sources_MouseDoubleClick">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel />
+                </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+        </ListBox>
+        <TextBlock x:Name="EmptyText" Style="{StaticResource Caption}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Visibility="Collapsed" Text="Nie ma otwartych okien do pokazania." />
+        </Grid>
+
+        <TextBlock x:Name="HintText" Style="{StaticResource Caption}" Margin="2,4,0,0" TextWrapping="Wrap"
+                   Text="Uczniowie zobaczą obraz na pełnym ekranie, a ich mysz i klawiatura będą zablokowane do końca prezentacji." />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+            <Button Content="Anuluj" Style="{StaticResource GhostButton}" MinWidth="110" IsCancel="True" />
+            <Button x:Name="OkButton" Style="{StaticResource PrimaryButton}" MinWidth="200" Margin="10,0,0,0"
+                    IsDefault="True" Click="Ok_Click" IsEnabled="False">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE768;" Style="{StaticResource Icon}" FontSize="13" Foreground="White" />
+                    <TextBlock Text="Rozpocznij prezentację" Margin="9,0,0,0" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </StackPanel>
+</Window>

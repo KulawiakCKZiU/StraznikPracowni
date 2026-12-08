@@ -345,7 +345,7 @@ namespace StraznikPracowni
         }
 
         /// <summary>Wysyła polecenie równolegle do wszystkich wskazanych komputerów i pokazuje podsumowanie.</summary>
-        private async Task RunAsync(List<Station> targets, string title, Dictionary<string, object> request)
+        private async Task RunAsync(List<Station> targets, string title, Dictionary<string, object> request, bool quiet = false)
         {
             foreach (var st in targets) { st.Busy = true; st.Changed(); }
 
@@ -375,6 +375,7 @@ namespace StraznikPracowni
             var failed = results.Where(r => !(r.Reply.State == StationState.Online && r.Reply.Ok) && !queued.Contains(r.Station)).ToList();
             var warned = results.Where(r => r.Reply.Ok && r.Reply.Warnings.Count > 0).ToList();
             int ok = results.Length - failed.Count - queued.Count;
+            if (quiet && failed.Count == 0 && warned.Count == 0 && queued.Count == 0) return; // wynik widać na kafelkach
             var owner = Window.GetWindow(this);
 
             string text = $"Gotowe na {ok} z {results.Length} {UiHelpers.Plural(results.Length, "komputera", "komputerów", "komputerów")}.";
@@ -506,10 +507,12 @@ namespace StraznikPracowni
 
         // ---------- Menu „Strony WWW” na pasku ----------
 
-        private void WebMenu_Click(object sender, RoutedEventArgs e)
+        /// <summary>Przycisk z „▾” na pasku: otwiera swoje menu nad przyciskiem.</summary>
+        private void DropMenu_Click(object sender, RoutedEventArgs e)
         {
-            var menu = WebButton.ContextMenu;
-            menu.PlacementTarget = WebButton;
+            var button = (Button)sender;
+            var menu = button.ContextMenu;
+            menu.PlacementTarget = button;
             menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
             menu.IsOpen = true;
         }
@@ -553,6 +556,51 @@ namespace StraznikPracowni
             var ip = st.Ip ?? await Task.Run(() => LabClient.Resolve(st.Name));
             string error = ip == null ? "Nie znam adresu komputera." : await ScreenViewer.OpenAsync(st, ip, hardwareEncoder: false, control: control);
             if (error != null) MessageDialog.Error(Window.GetWindow(this), $"{st.Name}: {error}");
+        }
+
+        // ---------- Ekran nauczyciela na stanowiskach, blokada ekranów ----------
+
+        /// <summary>Prezentacja: wybór monitora albo okna, potem obraz na pełnym ekranie uczniów (z blokadą wejścia).</summary>
+        private void Present_Click(object sender, RoutedEventArgs e)
+        {
+            var owner = Window.GetWindow(this);
+            var all = Targets(sender);
+            var targets = all.Where(s => s.IsOnline).ToList();
+            if (targets.Count == 0)
+            {
+                MessageDialog.Warning(owner, "Żaden z wybranych komputerów nie jest teraz włączony.");
+                return;
+            }
+            var dlg = new PresentWindow(targets.Count, all.Count - targets.Count) { Owner = owner };
+            if (dlg.ShowDialog() != true) return;
+            var source = dlg.Choice;
+
+            PresentSources.PrepareWindow(source);
+            string error = ScreenBroadcast.Start(targets, source, out var broadcast);
+            if (error != null) { MessageDialog.Error(owner, error); return; }
+            new BroadcastWindow(broadcast).Show();
+            // Uczniowie mają widzieć pulpit, nie konsolę – gdy konsola leży na prezentowanym monitorze, chowamy ją.
+            if (owner != null && PresentSources.IsOnMonitor(new System.Windows.Interop.WindowInteropHelper(owner).Handle, source))
+                owner.WindowState = WindowState.Minimized;
+            if (source.IsWindow) PresentSources.PrepareWindow(source); // okno na wierzch (nad okienkiem prezentacji też)
+        }
+
+        private async void LockScreen_Click(object sender, RoutedEventArgs e)
+        {
+            var targets = Targets(sender).Where(s => s.IsOnline).ToList();
+            if (targets.Count == 0)
+            {
+                MessageDialog.Warning(Window.GetWindow(this), "Żaden z wybranych komputerów nie jest teraz włączony.");
+                return;
+            }
+            await RunAsync(targets, "Blokada ekranu", new Dictionary<string, object> { ["op"] = "screen.lock" }, quiet: true);
+        }
+
+        private async void UnlockScreen_Click(object sender, RoutedEventArgs e)
+        {
+            var targets = Targets(sender).Where(s => s.IsOnline).ToList();
+            if (targets.Count == 0) return;
+            await RunAsync(targets, "Odblokowanie ekranu", new Dictionary<string, object> { ["op"] = "screen.unlock" }, quiet: true);
         }
 
         // ---------- Instalator ----------

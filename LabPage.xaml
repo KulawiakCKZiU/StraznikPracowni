@@ -83,6 +83,12 @@
                       Visibility="{Binding OnlineVisibility}" />
             <MenuItem Header="Steruj komputerem" Tag="{Binding}" Click="LiveControl_Click"
                       Visibility="{Binding OnlineVisibility}" />
+            <MenuItem Header="Prezentacja…" Tag="{Binding}" Click="Present_Click"
+                      Visibility="{Binding OnlineVisibility}" />
+            <MenuItem Header="Zablokuj ekran" Tag="{Binding}" Click="LockScreen_Click"
+                      Visibility="{Binding OnlineVisibility}" />
+            <MenuItem Header="Odblokuj ekran" Tag="{Binding}" Click="UnlockScreen_Click"
+                      Visibility="{Binding ScreenLockedVisibility}" />
             <Separator />
             <MenuItem Header="Usuń z listy" Tag="{Binding}" Click="Remove_Click" />
             <MenuItem Header="Odinstaluj agenta (zdejmuje blokady)" Tag="{Binding}" Click="UninstallAgent_Click"
@@ -140,6 +146,9 @@
                         </Border>
                         <Border Style="{StaticResource TilePill}" Background="{Binding WallBg}">
                             <TextBlock Text="{Binding WallText}" Foreground="{Binding WallFg}" FontSize="12" FontWeight="SemiBold" />
+                        </Border>
+                        <Border Style="{StaticResource TilePill}" Background="#38FF1F7A" Visibility="{Binding ScreenLockedVisibility}">
+                            <TextBlock Text="Ekran: zablokowany" Foreground="#FF7AAE" FontSize="12" FontWeight="SemiBold" />
                         </Border>
                     </WrapPanel>
 
@@ -216,6 +225,10 @@
                             </Border>
                             <Border Style="{StaticResource TilePill}" Background="{Binding WallBg}" Margin="0">
                                 <TextBlock Text="{Binding WallText}" Foreground="{Binding WallFg}" FontSize="11.5" FontWeight="SemiBold" />
+                            </Border>
+                            <Border Style="{StaticResource TilePill}" Background="#38FF1F7A" Margin="6,0,0,0"
+                                    Visibility="{Binding ScreenLockedVisibility}" ToolTip="Ekran zablokowany">
+                                <TextBlock Text="&#xE72E;" Style="{StaticResource Icon}" Foreground="#FF7AAE" FontSize="12" />
                             </Border>
                         </StackPanel>
                     </StackPanel>
@@ -396,7 +409,28 @@
                     <Run x:Name="SelectionText" FontWeight="SemiBold" FontSize="14" /><Run Text="   ·   " Foreground="{StaticResource TextMutedBrush}" /><Run x:Name="SelectionHint" Foreground="{StaticResource TextMutedBrush}" FontSize="13" Text="Kliknij kafelki, aby zaznaczyć komputery." />
                 </TextBlock>
                 <WrapPanel x:Name="ActionButtons" IsEnabled="False">
-                    <Button x:Name="WebButton" Style="{StaticResource BarButton}" Click="WebMenu_Click"
+                    <Button Style="{StaticResource BarButton}" Click="Present_Click"
+                            ToolTip="Pokaż uczniom swój ekran albo jedno okno – na pełnym ekranie, z blokadą ich myszy i klawiatury">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE7F4;" Style="{StaticResource BarIcon}" />
+                            <TextBlock Text="Prezentacja…" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="LockButton" Style="{StaticResource BarButton}" Click="DropMenu_Click"
+                            ToolTip="Czarny ekran z komunikatem, mysz i klawiatura zablokowane">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE72E;" Style="{StaticResource BarIcon}" />
+                            <TextBlock Text="Blokada" />
+                            <TextBlock Text="&#xE70D;" Style="{StaticResource BarIcon}" FontSize="10" Margin="7,1,0,0" />
+                        </StackPanel>
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Zablokuj ekran" Click="LockScreen_Click" />
+                                <MenuItem Header="Odblokuj ekran" Click="UnlockScreen_Click" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="WebButton" Style="{StaticResource BarButton}" Click="DropMenu_Click"
                             ToolTip="Blokada stron i otwieranie strony na zaznaczonych komputerach">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE774;" Style="{StaticResource BarIcon}" />

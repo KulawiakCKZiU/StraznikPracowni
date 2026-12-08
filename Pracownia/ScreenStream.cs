@@ -20,8 +20,8 @@ namespace StraznikPracowni
     /// </summary>
     internal static class ScreenProtocol
     {
-        public const byte Video = 1, Ping = 2, Pong = 3, Info = 4, Stat = 5, KeyFrame = 6, Input = 7;
-        public const string Op = "screen.stream";
+        public const byte Video = 1, Ping = 2, Pong = 3, Info = 4, Stat = 5, KeyFrame = 6, Input = 7, Display = 11;
+        public const string Op = "screen.stream", ShowOp = "screen.show";
 
         /// <summary>Czyta jeden pakiet; null = koniec strumienia.</summary>
         public static byte[] ReadPacket(Stream s, out byte type)
@@ -93,6 +93,15 @@ namespace StraznikPracowni
     /// <summary>Agent: obsługa jednego połączenia „screen.stream” (połączenie służy już tylko podglądowi).</summary>
     internal static class ScreenStream
     {
+        /// <summary>Wbudowany StraznikScreen.exe rozpakowany obok agenta (agent uruchomiony ręcznie: folder tymczasowy).</summary>
+        internal static string HelperExe()
+        {
+            bool service = System.Security.Principal.WindowsIdentity.GetCurrent().IsSystem;
+            return ScreenProtocol.Extract(service ? AgentInstaller.InstallFolder : Path.Combine(Path.GetTempPath(), "StraznikPracowni"));
+        }
+
+        internal static uint ConsoleSession() => WTSGetActiveConsoleSessionId();
+
         public static void Serve(Stream ssl, TcpClient client, Dictionary<string, object> request, string remote)
         {
             client.NoDelay = true;
@@ -100,8 +109,7 @@ namespace StraznikPracowni
             Helper helper;
             try
             {
-                bool service = System.Security.Principal.WindowsIdentity.GetCurrent().IsSystem;
-                string exe = ScreenProtocol.Extract(service ? AgentInstaller.InstallFolder : Path.Combine(Path.GetTempPath(), "StraznikPracowni"));
+                string exe = HelperExe();
                 // mode "thumb" = miniatura do podglądu całej pracowni (480×270, do 10 kl/s)
                 helper = Helper.Start(exe, "capture" + (request.Str("encoder") == "hw" ? " hw" : "") + (request.Str("mode") == "thumb" ? " thumb" : ""));
             }
@@ -162,11 +170,15 @@ namespace StraznikPracowni
         /// StraznikScreen.exe na koncie systemowym w sesji przy monitorze (pulpit użytkownika; ekran logowania
         /// i okna UAC pomocnik obsługuje sam, przełączając się na pulpit aktywny). Kończy się, gdy zamkniemy mu wejście.
         /// </summary>
-        private sealed class Helper : IDisposable
+        internal sealed class Helper : IDisposable
         {
             public Stream Input, Output;
+            public uint Session;                 // sesja przy monitorze, w której działa
             private IntPtr _process;
             private Process _child;
+
+            public bool HasExited =>
+                _child != null ? _child.HasExited : _process == IntPtr.Zero || WaitForSingleObject(_process, 0) == 0;
 
             public static Helper Start(string exe, string args)
             {
@@ -177,7 +189,8 @@ namespace StraznikPracowni
                     {
                         UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true,
                     });
-                    return new Helper { Input = p.StandardInput.BaseStream, Output = p.StandardOutput.BaseStream, _child = p };
+                    return new Helper { Input = p.StandardInput.BaseStream, Output = p.StandardOutput.BaseStream, _child = p,
+                                        Session = (uint)Process.GetCurrentProcess().SessionId };
                 }
                 uint session = WTSGetActiveConsoleSessionId();
                 if (session == 0xFFFFFFFF) throw new InvalidOperationException("brak sesji przy monitorze");
@@ -206,7 +219,7 @@ namespace StraznikPracowni
                     toChild.DisposeLocalCopyOfClientHandle();
                     fromChild.DisposeLocalCopyOfClientHandle();
                     CloseHandle(pi.hThread);
-                    return new Helper { Input = toChild, Output = fromChild, _process = pi.hProcess };
+                    return new Helper { Input = toChild, Output = fromChild, _process = pi.hProcess, Session = session };
                 }
                 catch
                 {

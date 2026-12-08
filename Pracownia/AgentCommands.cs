@@ -82,6 +82,16 @@ namespace StraznikPracowni
                         return result;
                     }
 
+                    case "screen.lock":
+                        ScreenDisplay.Lock(request.Str("message"));
+                        AgentLog.Write($"{remote}: blokada ekranu");
+                        return Ok(Status());
+
+                    case "screen.unlock":
+                        ScreenDisplay.Unlock();
+                        AgentLog.Write($"{remote}: odblokowanie ekranu");
+                        return Ok(Status());
+
                     case "agent.update":
                     {
                         // Nowa wersja programu od konsoli (już uwierzytelnionej). Zapisujemy ją obok agenta i uruchamiamy
@@ -160,6 +170,7 @@ namespace StraznikPracowni
                 ["webAllowed"] = PolicyService.ReadAllowedDomains(),
                 ["wallpaper"] = wallChoice,
                 ["wallpaperLocked"] = wallLocked,
+                ["screenLocked"] = ScreenDisplay.IsLocked,
             };
         }
 

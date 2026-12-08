@@ -34,7 +34,7 @@ namespace StraznikPracowni
         public Dictionary<string, Dictionary<string, object>> Pending = new Dictionary<string, Dictionary<string, object>>();
         public long UptimeSeconds;
         public int Cpu, Ram;
-        public bool WebBlocked, WallpaperLocked;
+        public bool WebBlocked, WallpaperLocked, ScreenLocked;
         public string Wallpaper;
         public List<string> WebAllowed = new List<string>();
         public bool Busy; // trwa wykonywanie polecenia
@@ -79,6 +79,7 @@ namespace StraznikPracowni
             WebAllowed = d.List("webAllowed");
             Wallpaper = d.Str("wallpaper");
             WallpaperLocked = d.Bool("wallpaperLocked");
+            ScreenLocked = d.Bool("screenLocked");
         }
 
         // ---------- Do wyświetlenia na kafelku ----------
@@ -139,6 +140,8 @@ namespace StraznikPracowni
         public string WallText => WallpaperLocked ? "Tapeta: blokada" : "Tapeta: wolna";
         public Brush WallBg => WallpaperLocked ? Brushes2.LockedBg : Brushes2.FreeBg;
         public Brush WallFg => WallpaperLocked ? Brushes2.LockedFg : Brushes2.FreeFg;
+
+        public Visibility ScreenLockedVisibility => IsOnline && ScreenLocked ? Visibility.Visible : Visibility.Collapsed;
 
         public string Tooltip =>
             $"{Name}\nAdres: {AddressText}" +

@@ -160,6 +160,12 @@ namespace StraznikPracowni
                                 ScreenStream.Serve(ssl, client, request, remote);
                                 break;
                             }
+                            if (request.Str("op") == ScreenProtocol.ShowOp)
+                            {
+                                // Pokaz ekranu nauczyciela: połączenie przenosi obraz od konsoli do ucznia.
+                                ScreenDisplay.Serve(ssl, client, request, remote);
+                                break;
+                            }
                             LabProtocol.Write(ssl, AgentCommands.Execute(request, remote));
                         }
                     }

@@ -100,5 +100,21 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    każdego stanowiska, ponawianie co 5 s, PING co 5 s; okno `wall` (C++): dekoder na kafelek, jeden procesor wideo
    D3D11, napisy Direct2D; dwuklik = pełny podgląd, PPM = podgląd/sterowanie, F11 = pełny ekran.
    Uwaga: Windows pozwala tylko na kilka jednoczesnych przechwyceń jednego ekranu (DXGI_ERROR_NOT_CURRENTLY_AVAILABLE).
-   Dalej: ekran nauczyciela na stanowiskach, blokada ekranów.
+   ✅ 2.10.0/2.10.1 przetestowane („Działa”), commity 4730bc5, ee6d492.
+   🧪 2.11.0 (krok 3b): „Prezentacja…” (pasek i menu PPM kafelka) – okno wyboru „Cały ekran” (monitory z miniaturami)
+   albo „Jedno okno” (okna z paska zadań, miniatury PrintWindow; odświeżane co 2 s). Zawsze pełny ekran u ucznia
+   z blokadą myszy i klawiatury. Natywnie: `capture monitor X Y` (wybór wyjścia DXGI po lewym górnym rogu, piksele
+   fizyczne – działa też dla monitora na drugiej karcie) i `capture window HWND` (Windows.Graphics.Capture, C++/WinRT
+   z SDK 19041; procesor wideo skaluje okno z zachowaniem proporcji do stałego 1920×1080, więc zmiana rozmiaru okna
+   nie psuje kodera; zamknięcie okna kończy prezentację z komunikatem). „Blokada ▾” (zablokuj / odblokuj ekran),
+   różowy znacznik „Ekran: zablokowany”. Konsola (ScreenBroadcast.cs): jeden lokalny `capture`, ten sam strumień do
+   każdego stanowiska połączeniem „screen.show”; kolejka do 20 klatek na stanowisko – gdy nie nadąża, zaległości
+   wyrzucane i czeka na klatkę kluczową (prośby zbierane, najwyżej co 400 ms); PING co 5 s (agent odpowiada PONG),
+   ponawianie co 5 s. Okienko „Trwa prezentacja” (BroadcastWindow) – WDA_EXCLUDEFROMCAPTURE, uczniowie go nie widzą;
+   konsola minimalizuje się, gdy leży na prezentowanym monitorze. Agent (ScreenDisplay.cs): pomocnik `display`
+   (SYSTEM, sesja przy monitorze) – 1 blokada (czarne okno na cały pulpit wirtualny, kłódka + komunikat),
+   2 obraz nauczyciela na pełnym ekranie (+ czarne tło na innych monitorach), 3 w oknie (nieużywane przez konsolę);
+   w 1–2 haki LL blokują mysz i klawiaturę (zdarzenia wstrzyknięte przechodzą – sterowanie z konsoli działa).
+   Okna co 1 s wracają na wierzch; strażnik co 2 s uruchamia pomocnika ponownie (np. po wylogowaniu). Blokada trwa
+   do odblokowania albo restartu agenta; po prezentacji stanowisko wraca do poprzedniego stanu. Status: „screenLocked”.
 5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali, tryby (Lekcja/Sprawdzian/Wolne), harmonogram.

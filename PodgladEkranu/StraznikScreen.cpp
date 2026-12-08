@@ -18,6 +18,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <unknwn.h>
 #include <shellapi.h>
 #include <windowsx.h>
 #include <d3d11.h>
@@ -57,6 +58,14 @@
 #include <dwrite.h>
 #pragma comment(lib, "d2d1.lib")
 #pragma comment(lib, "dwrite.lib")
+// Przechwytywanie jednego okna (Windows.Graphics.Capture, Windows 10 1903+)
+#define _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS // C++/WinRT z SDK 19041
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Graphics.Capture.h>
+#include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
+#include <windows.graphics.capture.interop.h>
+#include <windows.graphics.directx.direct3d11.interop.h>
+#pragma comment(lib, "windowsapp.lib")
 
 template <class T> static void SafeRelease(T*& p) { if (p) { p->Release(); p = nullptr; } }
 
@@ -251,6 +260,7 @@ struct Capture
     ID3D11ShaderResourceView* mipsView = nullptr;
     int w = 0, h = 0;
     int shift = 0;                              // 0 = pełny obraz, 2 = 1/4 szerokości i wysokości
+    LONG originX = 0, originY = 0;              // który monitor: lewy górny róg na pulpicie (0,0 = główny)
 
     void Release() { SafeRelease(mipsView); SafeRelease(mips); SafeRelease(staging); SafeRelease(dup); SafeRelease(ctx); SafeRelease(dev); }
 
@@ -281,7 +291,7 @@ struct Capture
             {
                 DXGI_OUTPUT_DESC d;
                 o->GetDesc(&d);
-                if (d.AttachedToDesktop && d.DesktopCoordinates.left == 0 && d.DesktopCoordinates.top == 0)
+                if (d.AttachedToDesktop && d.DesktopCoordinates.left == originX && d.DesktopCoordinates.top == originY)
                 {
                     o->QueryInterface(__uuidof(IDXGIOutput1), (void**)&output);
                     o->Release();
@@ -292,7 +302,7 @@ struct Capture
             if (!output) SafeRelease(adapter);
         }
         factory->Release();
-        if (!output) { error = "nie znaleziono ekranu głównego"; return false; }
+        if (!output) { error = originX || originY ? "nie znaleziono wybranego monitora" : "nie znaleziono ekranu głównego"; return false; }
 
         D3D_FEATURE_LEVEL fl;
         HRESULT hr = D3D11CreateDevice(adapter, D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &dev, &fl, &ctx);
@@ -720,7 +730,7 @@ struct Injector
 
 static std::atomic<bool> g_forceKey{ true };
 
-static int RunCapture(bool preferHardware, bool thumb)
+static int RunCapture(bool preferHardware, bool thumb, LONG originX = 0, LONG originY = 0)
 {
     g_out = GetStdHandle(STD_OUTPUT_HANDLE);
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
@@ -746,6 +756,7 @@ static int RunCapture(bool preferHardware, bool thumb)
 
     Capture cap;
     cap.shift = thumb ? 2 : 0; // miniatura: 1920x1080 -> 480x270
+    cap.originX = originX; cap.originY = originY;
     std::string error;
     while (!cap.Init(error)) { SendInfo("Przechwytywanie: " + error); Sleep(1000); }
 
@@ -898,6 +909,228 @@ static int RunCapture(bool preferHardware, bool thumb)
         bool key = g_forceKey.exchange(false);
         t0 += 166667;
         enc.Encode(nv12.data(), (DWORD)nv12.size(), t0, { captureMs, convertMs, 0 }, key);
+    }
+}
+
+// ---------- Prezentacja jednego okna (Windows.Graphics.Capture) ----------
+//
+// Okno jest przechwytywane nawet wtedy, gdy coś je zasłania. Karta graficzna skaluje je (z zachowaniem proporcji,
+// czarne pasy) do stałego obrazu 1920x1080, więc zmiana rozmiaru okna nie wymaga nowego kodera.
+
+namespace wgc = winrt::Windows::Graphics::Capture;
+namespace wd3d = winrt::Windows::Graphics::DirectX::Direct3D11;
+
+struct WindowCapture
+{
+    static const int W = 1920, H = 1080;
+    ID3D11Device* dev = nullptr;
+    ID3D11DeviceContext* ctx = nullptr;
+    ID3D11VideoDevice* vdev = nullptr;
+    ID3D11VideoContext* vctx = nullptr;
+    ID3D11VideoProcessorEnumerator* venum = nullptr;
+    ID3D11VideoProcessor* vp = nullptr;
+    ID3D11Texture2D* src = nullptr;      // kopia klatki okna (rozmiar puli)
+    ID3D11VideoProcessorInputView* srcView = nullptr;
+    ID3D11Texture2D* out = nullptr;      // obraz 1920x1080
+    ID3D11VideoProcessorOutputView* outView = nullptr;
+    ID3D11Texture2D* staging = nullptr;
+    int srcW = 0, srcH = 0;
+
+    wd3d::IDirect3DDevice rtDevice{ nullptr };
+    wgc::GraphicsCaptureItem item{ nullptr };
+    wgc::Direct3D11CaptureFramePool pool{ nullptr };
+    wgc::GraphicsCaptureSession session{ nullptr };
+    winrt::Windows::Graphics::SizeInt32 poolSize{};
+    HANDLE frameEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    std::atomic<bool> closed{ false };
+
+    bool Init(HWND hwnd, std::string& error)
+    {
+        D3D_FEATURE_LEVEL fl;
+        if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                                     nullptr, 0, D3D11_SDK_VERSION, &dev, &fl, &ctx)))
+        { error = "D3D11CreateDevice"; return false; }
+        if (FAILED(dev->QueryInterface(IID_PPV_ARGS(&vdev))) || FAILED(ctx->QueryInterface(IID_PPV_ARGS(&vctx))))
+        { error = "procesor wideo niedostępny"; return false; }
+
+        D3D11_TEXTURE2D_DESC td = {};
+        td.Width = W; td.Height = H; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_RENDER_TARGET;
+        if (FAILED(dev->CreateTexture2D(&td, nullptr, &out))) { error = "tekstura obrazu"; return false; }
+        td.BindFlags = 0; td.Usage = D3D11_USAGE_STAGING; td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(dev->CreateTexture2D(&td, nullptr, &staging))) { error = "tekstura odczytu"; return false; }
+
+        try
+        {
+            IDXGIDevice* dxgi = nullptr;
+            dev->QueryInterface(IID_PPV_ARGS(&dxgi));
+            winrt::com_ptr<::IInspectable> insp;
+            HRESULT hr = CreateDirect3D11DeviceFromDXGIDevice(dxgi, insp.put());
+            dxgi->Release();
+            winrt::check_hresult(hr);
+            rtDevice = insp.as<wd3d::IDirect3DDevice>();
+
+            auto interop = winrt::get_activation_factory<wgc::GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
+            winrt::check_hresult(interop->CreateForWindow(hwnd, winrt::guid_of<wgc::GraphicsCaptureItem>(),
+                                                          winrt::put_abi(item)));
+            poolSize = item.Size();
+            pool = wgc::Direct3D11CaptureFramePool::CreateFreeThreaded(rtDevice,
+                winrt::Windows::Graphics::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, poolSize);
+            pool.FrameArrived([this](auto&&, auto&&) { SetEvent(frameEvent); });
+            item.Closed([this](auto&&, auto&&) { closed = true; SetEvent(frameEvent); });
+            session = pool.CreateCaptureSession(item);
+            session.IsCursorCaptureEnabled(true);
+            session.StartCapture();
+        }
+        catch (const winrt::hresult_error& e)
+        {
+            char b[96]; sprintf_s(b, "przechwytywanie okna niedostępne (0x%08X)", (unsigned)e.code());
+            error = b;
+            return false;
+        }
+        return true;
+    }
+
+    // Procesor wideo dla bieżącego rozmiaru okna (tworzony od nowa, gdy okno zmieni rozmiar).
+    bool Prepare(int w, int h)
+    {
+        if (vp && w == srcW && h == srcH) return true;
+        SafeRelease(srcView); SafeRelease(outView); SafeRelease(vp); SafeRelease(venum); SafeRelease(src);
+        srcW = w; srcH = h;
+        D3D11_TEXTURE2D_DESC td = {};
+        td.Width = (UINT)w; td.Height = (UINT)h; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+        if (FAILED(dev->CreateTexture2D(&td, nullptr, &src))) return false;
+
+        D3D11_VIDEO_PROCESSOR_CONTENT_DESC cd = {};
+        cd.InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE;
+        cd.InputWidth = (UINT)w; cd.InputHeight = (UINT)h; cd.OutputWidth = W; cd.OutputHeight = H;
+        cd.InputFrameRate = { 60, 1 }; cd.OutputFrameRate = { 60, 1 };
+        cd.Usage = D3D11_VIDEO_USAGE_PLAYBACK_NORMAL;
+        if (FAILED(vdev->CreateVideoProcessorEnumerator(&cd, &venum))) return false;
+        if (FAILED(vdev->CreateVideoProcessor(venum, 0, &vp))) return false;
+        D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC iv = {};
+        iv.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
+        if (FAILED(vdev->CreateVideoProcessorInputView(src, venum, &iv, &srcView))) return false;
+        D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC ov = {};
+        ov.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D;
+        if (FAILED(vdev->CreateVideoProcessorOutputView(out, venum, &ov, &outView))) return false;
+
+        // Proporcje okna zachowane, reszta czarna.
+        double sc = std::min((double)W / w, (double)H / h);
+        int dw = std::max(2, (int)(w * sc)), dh = std::max(2, (int)(h * sc));
+        RECT dst = { (W - dw) / 2, (H - dh) / 2, (W - dw) / 2 + dw, (H - dh) / 2 + dh };
+        RECT srcRect = { 0, 0, w, h };
+        D3D11_VIDEO_COLOR black = {}; black.RGBA.A = 1;
+        vctx->VideoProcessorSetOutputBackgroundColor(vp, FALSE, &black);
+        vctx->VideoProcessorSetStreamFrameFormat(vp, 0, D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE);
+        vctx->VideoProcessorSetStreamSourceRect(vp, 0, TRUE, &srcRect);
+        vctx->VideoProcessorSetStreamDestRect(vp, 0, TRUE, &dst);
+        return true;
+    }
+
+    // Najnowsza klatka okna -> obraz BGRA 1920x1080 w pamięci. false = nie było nowej klatki.
+    bool Next(std::vector<BYTE>& frame, std::string& error)
+    {
+        wgc::Direct3D11CaptureFrame f{ nullptr };
+        for (auto n = pool.TryGetNextFrame(); n; n = pool.TryGetNextFrame()) { if (f) f.Close(); f = n; } // tylko najnowsza
+        if (!f) return false;
+        auto size = f.ContentSize();
+        if (size.Width != poolSize.Width || size.Height != poolSize.Height)
+        {
+            poolSize = size; // okno zmieniło rozmiar – następne klatki w nowym rozmiarze
+            pool.Recreate(rtDevice, winrt::Windows::Graphics::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, size);
+        }
+        auto access = f.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
+        winrt::com_ptr<ID3D11Texture2D> tex;
+        winrt::check_hresult(access->GetInterface(IID_PPV_ARGS(tex.put())));
+        D3D11_TEXTURE2D_DESC d;
+        tex->GetDesc(&d);
+        int w = std::min((int)d.Width, (int)size.Width) & ~1, h = std::min((int)d.Height, (int)size.Height) & ~1;
+        if (w < 2 || h < 2) { f.Close(); return false; } // okno zminimalizowane
+        if (!Prepare(w, h)) { f.Close(); error = "skalowanie obrazu okna niedostępne"; return false; }
+        D3D11_BOX box = { 0, 0, 0, (UINT)w, (UINT)h, 1 };
+        ctx->CopySubresourceRegion(src, 0, 0, 0, 0, tex.get(), 0, &box);
+        f.Close();
+
+        D3D11_VIDEO_PROCESSOR_STREAM st = {};
+        st.Enable = TRUE;
+        st.pInputSurface = srcView;
+        if (FAILED(vctx->VideoProcessorBlt(vp, outView, 0, 1, &st))) { error = "skalowanie obrazu okna"; return false; }
+        ctx->CopyResource(staging, out);
+        D3D11_MAPPED_SUBRESOURCE m;
+        if (FAILED(ctx->Map(staging, 0, D3D11_MAP_READ, 0, &m))) return false;
+        for (int r = 0; r < H; r++) memcpy(&frame[(size_t)r * W * 4], (BYTE*)m.pData + (size_t)r * m.RowPitch, (size_t)W * 4);
+        ctx->Unmap(staging, 0);
+        return true;
+    }
+};
+
+static int RunWindowCapture(HWND hwnd)
+{
+    g_out = GetStdHandle(STD_OUTPUT_HANDLE);
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+    std::thread([in]
+    {
+        uint8_t type;
+        std::vector<BYTE> data;
+        bool first = true;
+        while (ReadPacket(in, type, data, &first)) if (type == PkKeyFrame) g_forceKey = true;
+        ExitProcess(0); // konsola zakończyła pokaz
+    }).detach();
+
+    winrt::init_apartment(winrt::apartment_type::multi_threaded);
+    MFStartup(MF_VERSION, MFSTARTUP_LITE);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+
+    if (!IsWindow(hwnd)) { SendInfo(u8"Wybrane okno już nie istnieje."); return 1; }
+    WindowCapture cap;
+    std::string error;
+    if (!cap.Init(hwnd, error)) { SendInfo("Przechwytywanie okna: " + error); return 1; }
+    const int w = WindowCapture::W, h = WindowCapture::H;
+
+    Encoder enc;
+    std::string swError;
+    if (!enc.Init(w, h, false, swError)) { SendInfo(u8"Koder H.264 niedostępny: " + swError); return 1; }
+    SendInfo(Utf8(L"koder: " + enc.name) + u8" (programowy)");
+    enc.onOutput = [&](IMFSample* s, const Encoder::Timing& tm, bool key)
+    {
+        IMFMediaBuffer* buf = nullptr;
+        if (FAILED(s->ConvertToContiguousBuffer(&buf))) return;
+        BYTE* p = nullptr; DWORD len = 0;
+        buf->Lock(&p, nullptr, &len);
+        FrameHeader fh = { (uint32_t)w, (uint32_t)h, key ? 1u : 0u, tm.capture, tm.convert,
+                           tm.start > 0 ? (float)(NowMs() - tm.start) : 0.f, 0, 0 };
+        SendPacket(PkVideo, &fh, sizeof(fh), p, len);
+        buf->Unlock();
+        buf->Release();
+    };
+
+    std::vector<BYTE> frame((size_t)w * h * 4), nv12((size_t)w * h * 3 / 2);
+    bool haveFrame = false;
+    LONGLONG t0 = 0;
+    for (;;)
+    {
+        DWORD r = WaitForSingleObject(cap.frameEvent, 250);
+        if (cap.closed) { SendInfo(u8"Prezentowane okno zostało zamknięte."); return 0; }
+        bool got = false;
+        if (r == WAIT_OBJECT_0)
+        {
+            double a = NowMs();
+            try { got = cap.Next(frame, error); }
+            catch (const winrt::hresult_error&) { got = false; }
+            if (!error.empty()) { SendInfo(error); return 1; }
+            if (got) haveFrame = true;
+            (void)a;
+        }
+        if (!haveFrame) continue;
+        if (!got && !g_forceKey) continue; // okno się nie zmieniło
+        double c0 = NowMs();
+        BgraToNv12(frame.data(), w * 4, w, h, nv12.data(), nv12.data() + (size_t)w * h);
+        float convertMs = (float)(NowMs() - c0);
+        bool key = g_forceKey.exchange(false);
+        t0 += 166667;
+        enc.Encode(nv12.data(), (DWORD)nv12.size(), t0, { 0, convertMs, 0 }, key);
     }
 }
 
@@ -1198,6 +1431,7 @@ static const UINT WM_APP_INIT = WM_APP + 1, WM_APP_PRESENT = WM_APP + 2;
 static std::atomic<double> g_presentQueued{ 0 };
 
 static std::atomic<bool> g_control{ false };
+static bool g_displayMode = false; // okno ekranu nauczyciela u ucznia (tryb „display”)
 
 static void UpdateTitle()
 {
@@ -1479,6 +1713,9 @@ static LRESULT CALLBACK ViewerProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         break;
     case WM_CANCELMODE: case WM_CAPTURECHANGED:
         if (msg == WM_CANCELMODE || (HWND)lp != h) { for (int b = 1; b <= 5; b++) if (g_buttons & (1u << b)) SendEvent(InButton, 0, g_lastX, g_lastY, (int16_t)b); g_buttons = 0; }
+        break;
+    case WM_CLOSE:
+        if (g_displayMode) { ShowWindow(h, SW_HIDE); return 0; } // uczeń chowa okno; pokaz trwa dalej
         break;
     case WM_DESTROY: ReleaseInput(); PostQuitMessage(0); return 0;
     }
@@ -1971,6 +2208,223 @@ static int RunWall(const std::wstring& title)
     ExitProcess(0);
 }
 
+// ======================================================================
+//     CZĘŚĆ UCZNIA: ekran nauczyciela i blokada ekranu (tryb „display”)
+// ======================================================================
+// Od agenta: PkDisplay [tryb][blokada wejścia][UTF-8 komunikat], PkVideo (obraz ekranu nauczyciela).
+// Tryby: 0 nic (okna ukryte), 1 blokada (czarny ekran z komunikatem), 2 ekran nauczyciela na pełnym ekranie,
+// 3 ekran nauczyciela w zwykłym oknie. Do agenta: PkKeyFrame (prośba o klatkę kluczową).
+
+enum : uint8_t { PkDisplay = 11 };
+
+static HWND g_lockWnd = nullptr;
+static std::mutex g_dispLock;
+static int g_dispMode = 0;
+static bool g_dispBlock = false;
+static std::wstring g_dispMessage;
+static HHOOK g_blockKb = nullptr, g_blockMouse = nullptr;
+static const UINT WM_APP_DISPLAY = WM_APP + 4;
+
+// Blokada myszy i klawiatury ucznia. Zdarzenia wstrzyknięte (np. sterowanie nauczyciela) przepuszczamy.
+static LRESULT CALLBACK BlockKeyboard(int code, WPARAM wp, LPARAM lp)
+{
+    if (code == HC_ACTION && !(reinterpret_cast<KBDLLHOOKSTRUCT*>(lp)->flags & LLKHF_INJECTED)) return 1;
+    return CallNextHookEx(g_blockKb, code, wp, lp);
+}
+static LRESULT CALLBACK BlockMouse(int code, WPARAM wp, LPARAM lp)
+{
+    if (code == HC_ACTION && !(reinterpret_cast<MSLLHOOKSTRUCT*>(lp)->flags & LLMHF_INJECTED)) return 1;
+    return CallNextHookEx(g_blockMouse, code, wp, lp);
+}
+static void SetInputBlocked(bool on)
+{
+    if (on && !g_blockKb)
+    {
+        g_blockKb = SetWindowsHookExW(WH_KEYBOARD_LL, BlockKeyboard, GetModuleHandleW(nullptr), 0);
+        g_blockMouse = SetWindowsHookExW(WH_MOUSE_LL, BlockMouse, GetModuleHandleW(nullptr), 0);
+    }
+    else if (!on && g_blockKb)
+    {
+        UnhookWindowsHookEx(g_blockKb); UnhookWindowsHookEx(g_blockMouse);
+        g_blockKb = g_blockMouse = nullptr;
+    }
+}
+
+static RECT PrimaryRect()
+{
+    MONITORINFO mi = { sizeof(mi) };
+    GetMonitorInfoW(MonitorFromPoint({ 0, 0 }, MONITOR_DEFAULTTOPRIMARY), &mi);
+    return mi.rcMonitor;
+}
+
+static LRESULT CALLBACK LockProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg)
+    {
+    case WM_PAINT:
+    {
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(h, &ps);
+        RECT all; GetClientRect(h, &all);
+        FillRect(dc, &all, (HBRUSH)GetStockObject(BLACK_BRUSH));
+        std::wstring text;
+        { std::lock_guard<std::mutex> g(g_dispLock); text = g_dispMessage; }
+        if (!text.empty())
+        {
+            // Komunikat na środku ekranu głównego (okno blokady zakrywa wszystkie monitory).
+            RECT p = PrimaryRect();
+            POINT o = { 0, 0 }; ClientToScreen(h, &o);
+            OffsetRect(&p, -o.x, -o.y);
+            float sc = GetDpiForWindow(h) / 96.0f;
+            HFONT icon = CreateFontW(-(int)(64 * sc), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe Fluent Icons");
+            HFONT font = CreateFontW(-(int)(30 * sc), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+            SetBkMode(dc, TRANSPARENT);
+            int cy = (p.top + p.bottom) / 2;
+            RECT ri = { p.left, cy - (int)(120 * sc), p.right, cy - (int)(20 * sc) };
+            HGDIOBJ old = SelectObject(dc, icon);
+            SetTextColor(dc, RGB(0x8A, 0x3C, 0xFF));
+            DrawTextW(dc, L"\xE72E", 1, &ri, DT_CENTER | DT_BOTTOM | DT_SINGLELINE);
+            SelectObject(dc, font);
+            SetTextColor(dc, RGB(0xF2, 0xF2, 0xF8));
+            RECT rt = { p.left + (int)(60 * sc), cy + (int)(10 * sc), p.right - (int)(60 * sc), p.bottom };
+            DrawTextW(dc, text.c_str(), (int)text.size(), &rt, DT_CENTER | DT_TOP | DT_WORDBREAK);
+            SelectObject(dc, old);
+            DeleteObject(icon); DeleteObject(font);
+        }
+        EndPaint(h, &ps);
+        return 0;
+    }
+    case WM_ERASEBKGND: return 1;
+    case WM_SETCURSOR: SetCursor(nullptr); return TRUE;
+    case WM_CLOSE: return 0; // uczeń nie zamknie blokady
+    case WM_TIMER:
+        // Coś „zawsze na wierzchu” mogło nas przykryć – wracamy na wierzch.
+        if (IsWindowVisible(h)) SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        if (g_dispMode == 2 && IsWindowVisible(g_v.wnd)) SetWindowPos(g_v.wnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        return 0;
+    }
+    return DefWindowProcW(h, msg, wp, lp);
+}
+
+// Stan z agenta -> okna (wątek okien).
+static void ApplyDisplay()
+{
+    int mode; bool block;
+    { std::lock_guard<std::mutex> g(g_dispLock); mode = g_dispMode; block = g_dispBlock; }
+    int vx = GetSystemMetrics(SM_XVIRTUALSCREEN), vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    int vw = GetSystemMetrics(SM_CXVIRTUALSCREEN), vh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+    HWND v = g_v.wnd;
+    if (mode == 1 || mode == 2)
+    {
+        SetWindowPos(g_lockWnd, HWND_TOPMOST, vx, vy, vw, vh, SWP_SHOWWINDOW | SWP_NOACTIVATE);
+        InvalidateRect(g_lockWnd, nullptr, FALSE);
+    }
+    else ShowWindow(g_lockWnd, SW_HIDE);
+
+    if (mode == 2)
+    {
+        RECT p = PrimaryRect();
+        SetWindowLongW(v, GWL_STYLE, WS_POPUP);
+        SetWindowLongW(v, GWL_EXSTYLE, WS_EX_TOOLWINDOW | WS_EX_TOPMOST);
+        SetWindowPos(v, HWND_TOPMOST, p.left, p.top, p.right - p.left, p.bottom - p.top, SWP_SHOWWINDOW | SWP_FRAMECHANGED);
+    }
+    else if (mode == 3)
+    {
+        if (!(GetWindowLongW(v, GWL_STYLE) & WS_CAPTION))
+        {
+            RECT p = PrimaryRect();
+            int w = (p.right - p.left) * 2 / 3, h = (p.bottom - p.top) * 2 / 3;
+            SetWindowLongW(v, GWL_STYLE, WS_OVERLAPPEDWINDOW);
+            SetWindowLongW(v, GWL_EXSTYLE, 0);
+            SetWindowPos(v, HWND_NOTOPMOST, p.left + (p.right - p.left - w) / 2, p.top + (p.bottom - p.top - h) / 2, w, h, SWP_SHOWWINDOW | SWP_FRAMECHANGED);
+        }
+        else ShowWindow(v, SW_SHOW);
+    }
+    else ShowWindow(v, SW_HIDE);
+    if (mode == 2 || mode == 3) SetForegroundWindow(v);
+    SetInputBlocked(block && (mode == 1 || mode == 2));
+}
+
+static void DisplayReader()
+{
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    MFStartup(MF_VERSION, MFSTARTUP_LITE);
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+    uint8_t type;
+    std::vector<BYTE> data;
+    bool first = true;
+    while (ReadPacket(in, type, data, &first))
+    {
+        if (type == PkDisplay && data.size() >= 2)
+        {
+            int old;
+            {
+                std::lock_guard<std::mutex> g(g_dispLock);
+                old = g_dispMode;
+                g_dispMode = data[0];
+                g_dispBlock = data[1] != 0;
+                g_dispMessage = Wide(std::string((const char*)data.data() + 2, data.size() - 2));
+            }
+            if ((g_dispMode == 2 || g_dispMode == 3) && old != 2 && old != 3) RequestKeyframe(); // obraz od pierwszej pełnej klatki
+            PostMessageW(g_lockWnd, WM_APP_DISPLAY, 0, 0);
+        }
+        else if (type == PkVideo && data.size() > sizeof(FrameHeader))
+        {
+            FrameHeader fh;
+            memcpy(&fh, data.data(), sizeof(fh));
+            if (!g_v.dec.dec || (int)fh.width != g_v.w || (int)fh.height != g_v.h)
+            {
+                if (g_v.dec.dec) { SetWindowTextW(g_v.wnd, L"Ekran nauczyciela – zmieniono rozdzielczość"); }
+                g_v.w = (int)fh.width; g_v.h = (int)fh.height;
+                if (!g_v.dec.Init(g_v.w, g_v.h) || !SendMessageW(g_v.wnd, WM_APP_INIT, 0, 0)) continue;
+            }
+            DecodeAndShow(data.data() + sizeof(FrameHeader), (DWORD)(data.size() - sizeof(FrameHeader)));
+        }
+    }
+    ExitProcess(0); // agent zakończył pokaz i zdjął blokadę
+}
+
+static LRESULT CALLBACK DisplayHostProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == WM_APP_DISPLAY) { ApplyDisplay(); return 0; }
+    return LockProc(h, msg, wp, lp);
+}
+
+static int RunDisplay()
+{
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    g_out = GetStdHandle(STD_OUTPUT_HANDLE);
+    g_displayMode = true;
+    HINSTANCE inst = GetModuleHandleW(nullptr);
+
+    WNDCLASSW lc = {};
+    lc.lpfnWndProc = DisplayHostProc;
+    lc.hInstance = inst;
+    lc.lpszClassName = L"StraznikBlokada";
+    lc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
+    RegisterClassW(&lc);
+    g_lockWnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, lc.lpszClassName, L"Strażnik Pracowni", WS_POPUP,
+                                0, 0, 100, 100, nullptr, nullptr, inst, nullptr);
+    SetTimer(g_lockWnd, 1, 1000, nullptr);
+
+    WNDCLASSW vc = {};
+    vc.lpfnWndProc = ViewerProc;
+    vc.hInstance = inst;
+    vc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    vc.lpszClassName = L"StraznikEkranNauczyciela";
+    vc.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
+    vc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
+    RegisterClassW(&vc);
+    g_v.title = L"Ekran nauczyciela";
+    g_v.wnd = CreateWindowExW(0, vc.lpszClassName, g_v.title.c_str(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+                              1280, 720, nullptr, nullptr, inst, nullptr);
+
+    std::thread(DisplayReader).detach();
+    MSG m;
+    while (GetMessageW(&m, nullptr, 0, 0)) { TranslateMessage(&m); DispatchMessageW(&m); }
+    ExitProcess(0);
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
     int argc = 0;
@@ -1978,11 +2432,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     if (argc >= 2 && wcscmp(argv[1], L"capture") == 0)
     {
         bool hw = false, thumb = false; // domyślnie koder programowy – w testach ma mniejsze opóźnienie
-        for (int i = 2; i < argc; i++) { if (!wcscmp(argv[i], L"hw")) hw = true; if (!wcscmp(argv[i], L"thumb")) thumb = true; }
-        return RunCapture(hw, thumb);
+        LONG ox = 0, oy = 0;
+        for (int i = 2; i < argc; i++)
+        {
+            if (!wcscmp(argv[i], L"hw")) hw = true;
+            if (!wcscmp(argv[i], L"thumb")) thumb = true;
+            // monitor X Y – lewy górny róg monitora na pulpicie (piksele fizyczne)
+            if (!wcscmp(argv[i], L"monitor") && i + 2 < argc) { ox = _wtol(argv[i + 1]); oy = _wtol(argv[i + 2]); i += 2; }
+            // window HWND – jedno okno (Windows.Graphics.Capture)
+            if (!wcscmp(argv[i], L"window") && i + 1 < argc) return RunWindowCapture((HWND)(INT_PTR)_wtoi64(argv[i + 1]));
+        }
+        return RunCapture(hw, thumb, ox, oy);
     }
     if (argc >= 2 && wcscmp(argv[1], L"view") == 0)
         return RunViewer(argc >= 3 ? argv[2] : L"Podgląd", argc >= 4 && wcscmp(argv[3], L"control") == 0);
+    if (argc >= 2 && wcscmp(argv[1], L"display") == 0) return RunDisplay();
     if (argc >= 2 && wcscmp(argv[1], L"wall") == 0) return RunWall(argc >= 3 ? argv[2] : L"Podgląd pracowni");
     MessageBoxW(nullptr, L"Ten program uruchamia Strażnik Pracowni.", L"Strażnik Pracowni", MB_ICONINFORMATION);
     return 0;

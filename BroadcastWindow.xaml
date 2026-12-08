@@ -1,0 +1,47 @@
+<Window x:Class="StraznikPracowni.BroadcastWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Prezentacja" SizeToContent="WidthAndHeight" WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent" ResizeMode="NoResize" Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        WindowStartupLocation="Manual" FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}">
+    <!-- Pasek u góry ekranu (jak w Teams): po chwili bez myszy chowa się do góry, zostaje wąski uchwyt. -->
+    <Border x:Name="Bar" Background="#F21E1B45" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1,0,1,1"
+            CornerRadius="0,0,12,12" Padding="14,7,8,7">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel Orientation="Horizontal">
+                <Ellipse x:Name="Dot" Width="9" Height="9" Fill="{StaticResource PinkBrush}" VerticalAlignment="Center">
+                    <Ellipse.Triggers>
+                        <EventTrigger RoutedEvent="Loaded">
+                            <BeginStoryboard>
+                                <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                    <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.35" Duration="0:0:0.9" />
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </EventTrigger>
+                    </Ellipse.Triggers>
+                </Ellipse>
+                <TextBlock x:Name="ModeText" FontSize="13" FontWeight="SemiBold" Margin="9,0,0,0" VerticalAlignment="Center"
+                           MaxWidth="280" TextTrimming="CharacterEllipsis" />
+                <Border Width="1" Height="18" Background="{StaticResource BorderBrush}" Margin="12,0" />
+                <TextBlock Text="&#xE7F8;" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource TextMutedBrush}"
+                           VerticalAlignment="Center" />
+                <TextBlock x:Name="CountText" FontSize="13" Margin="6,0,0,0" VerticalAlignment="Center"
+                           Foreground="{StaticResource TextMutedBrush}" />
+                <Button Style="{StaticResource DangerButton}" Height="30" Padding="12,0" FontSize="13" Margin="14,0,0,0"
+                        Click="Stop_Click" ToolTip="Zakończ prezentację – uczniowie odzyskają mysz i klawiaturę">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE71A;" Style="{StaticResource Icon}" FontSize="11" Foreground="White" />
+                        <TextBlock Text="Zakończ" Margin="7,0,0,0" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <!-- Uchwyt widoczny po zwinięciu -->
+            <Border Grid.Row="1" Width="36" Height="4" CornerRadius="2" Background="{StaticResource TextDimBrush}"
+                    HorizontalAlignment="Center" Margin="0,6,0,0" />
+        </Grid>
+    </Border>
+</Window>
