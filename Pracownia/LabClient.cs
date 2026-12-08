@@ -171,6 +171,43 @@ namespace StraznikPracowni
             }
         }
 
+        /// <summary>
+        /// Otwiera połączenie, które po pierwszej odpowiedzi agenta zostaje otwarte (np. podgląd ekranu).
+        /// Zwraca strumień TLS albo null (wtedy <paramref name="error"/> mówi dlaczego). Zamknięcie strumienia kończy połączenie.
+        /// </summary>
+        public static Stream OpenStream(IPAddress address, string machineName, string expectedPin, Dictionary<string, object> request,
+                                        X509Certificate2 consoleCert, out string error, int port = LabProtocol.TcpPort)
+        {
+            error = null;
+            var tcp = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
+            try
+            {
+                var connect = tcp.ConnectAsync(address, port);
+                if (!connect.Wait(ConnectTimeoutMs) || !tcp.Connected) { error = "Komputer nie odpowiada."; tcp.Close(); return null; }
+                tcp.ReceiveTimeout = 15000;
+                tcp.SendTimeout = 15000;
+                var ssl = new SslStream(tcp.GetStream(), false,
+                    (s, cert, chain, errors) => cert != null && (expectedPin == null || expectedPin.Equals(LabKeys.Fingerprint(cert), StringComparison.OrdinalIgnoreCase)),
+                    (s, host, local, remote, issuers) => consoleCert);
+                ssl.AuthenticateAsClient(machineName, new X509CertificateCollection { consoleCert }, SslProtocols.Tls12, checkCertificateRevocation: false);
+                LabProtocol.Write(ssl, request);
+                var response = LabProtocol.Read(ssl);
+                if (response == null || !response.Bool("ok"))
+                {
+                    error = response?.Str("error") ?? "Agent zamknął połączenie (możliwe, że ma starszą wersję – zaktualizuj agenta).";
+                    ssl.Dispose(); tcp.Close();
+                    return null;
+                }
+                return ssl;
+            }
+            catch (Exception ex)
+            {
+                error = ex is AuthenticationException ? "Agent nie przyjął połączenia (klucz konsoli lub agenta się nie zgadza)." : ex.Message;
+                tcp.Close();
+                return null;
+            }
+        }
+
         public static Task<AgentReply> SendAsync(IPAddress address, string machineName, string expectedPin,
                                                  Dictionary<string, object> request, X509Certificate2 consoleCert, int timeoutMs = 30000) =>
             Task.Run(() => Send(address, machineName, expectedPin, request, consoleCert, timeoutMs: timeoutMs));

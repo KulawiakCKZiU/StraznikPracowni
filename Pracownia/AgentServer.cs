@@ -154,6 +154,12 @@ namespace StraznikPracowni
                         {
                             var request = LabProtocol.Read(ssl);
                             if (request == null) break;
+                            if (request.Str("op") == ScreenProtocol.Op)
+                            {
+                                // Od tej chwili połączenie przenosi tylko obraz ekranu (aż konsola je zamknie).
+                                ScreenStream.Serve(ssl, client, request, remote);
+                                break;
+                            }
                             LabProtocol.Write(ssl, AgentCommands.Execute(request, remote));
                         }
                     }

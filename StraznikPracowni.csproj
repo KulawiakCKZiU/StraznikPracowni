@@ -17,7 +17,7 @@
     <GenerateAppConfig>false</GenerateAppConfig>
     <DebugType>none</DebugType>
     <Product>Strażnik Pracowni</Product>
-    <Version>2.8.1</Version>
+    <Version>2.9.1</Version>
     <!-- Znacznik kompilacji (UTC) – konsola po nim poznaje, że agent ma starszą wersję i trzeba go zaktualizować. -->
     <SourceRevisionId>build$([System.DateTime]::UtcNow.ToString("yyyyMMddHHmmss"))</SourceRevisionId>
     <!-- Własne Main (Program.cs): okno programu albo usługa agenta („/service”). -->
@@ -45,6 +45,8 @@
     <EmbeddedResource Include="Narzedzia\farma.ico" LogicalName="farma.ico" />
     <!-- Dostawca poświadczeń (C++, kompilacja: CredentialProvider\build.cmd) – agent rejestruje go na komputerze ucznia -->
     <EmbeddedResource Include="CredentialProvider\StraznikCP.dll" LogicalName="StraznikCP.dll" />
+    <!-- Podgląd ekranu na żywo (C++, kompilacja: PodgladEkranu\build.cmd) – przechwytywanie u ucznia i okno podglądu u nauczyciela -->
+    <EmbeddedResource Include="PodgladEkranu\StraznikScreen.exe" LogicalName="StraznikScreen.exe" />
   </ItemGroup>
 
   <!-- Czcionka Inter wbudowana w .exe (licencja SIL OFL – tekst licencji też jest wbudowany, zgodnie z jej wymogami). -->

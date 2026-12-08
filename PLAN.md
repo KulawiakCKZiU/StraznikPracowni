@@ -78,4 +78,20 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    Wpisywanie na ekranie (2.7.2) zostało jako zapas, gdy dostawca nie odpowie. „Zbierz prace…” – u ucznia okno wyboru JEDNEGO pliku (do 500 MB)
    z potwierdzeniem, plik trafia do folderu nauczyciela jako „KOMPUTER - konto - plik”. Menu PPM kafelka
    zawiera wszystkie akcje z paska; na pasku blokada/odblokowanie/otwieranie stron w menu „Strony WWW ▾”.
+   ✅ 2.8.1: w oknie „Oddaj pracę” plik można przeciągnąć na pole.
+   🧪 Wersja 2.9.0 (test, krok 1 podglądu): „Podgląd na żywo (test)” w menu PPM kafelka. Natywny
+   PodgladEkranu\StraznikScreen.exe (C++, build.cmd, wbudowany w exe): u ucznia `capture [hw]` – DXGI Desktop
+   Duplication → NV12 → H.264 Media Foundation (domyślnie koder programowy: 3–5 ms, ~60 kl/s; sprzętowy Intel QSV
+   13–24 ms), u nauczyciela `view "nazwa"` – dekoder MS H.264 + procesor wideo Direct3D 11 (NV12→RGB i skalowanie
+   kartą). Agent: op „screen.stream” przejmuje połączenie TLS, uruchamia pomocnika jako SYSTEM w sesji przy monitorze
+   i przekazuje pakiety [u32 długość][typ][dane]; konsola: PING co 1 s (RTT), prośby o klatkę kluczową.
+   Lokalnie: ~15–18 ms od przechwycenia do wyświetlenia (bez monitora), ~27% CPU ucznia przy ciągłym ruchu.
+   Użytkownik: „działa, zdecydowanie lepiej niż Veyon”.
+   🧪 2.9.1 (krok 2): „Steruj komputerem (test)” w menu PPM; w każdym podglądzie przełącznik w menu okna
+   (PPM na pasku tytułu). Okno wysyła pakiety PkInput (12 B: rodzaj, flagi, x/y 0..65535 ekranu głównego, kółko,
+   kod klawisza skan + vk); klawiaturę łapie hak WH_KEYBOARD_LL (Win, Alt+Tab idą do ucznia), mysz z okna
+   (lokalny kursor ukryty nad obrazem). U ucznia pomocnik robi SendInput na aktywnym pulpicie (przełącza się sam:
+   ekran logowania, UAC); po rozłączeniu puszcza wciśnięte klawisze/przyciski. Pełny ekran: F11 / Ctrl+Alt+Pause.
+   Ctrl+Alt+Del nie da się przekazać (Windows obsługuje go lokalnie).
+   Dalej: krok 3 – miniatury wszystkich stanowisk, ekran nauczyciela na stanowiskach, blokada ekranów.
 5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali, tryby (Lekcja/Sprawdzian/Wolne), harmonogram.

@@ -503,6 +503,20 @@ namespace StraznikPracowni
             new FileManagerWindow(st) { Owner = Window.GetWindow(this) }.Show();
         }
 
+        // ---------- Podgląd ekranu na żywo (wersja testowa) ----------
+
+        private void LiveView_Click(object sender, RoutedEventArgs e) => OpenLiveView(sender, control: false);
+        private void LiveControl_Click(object sender, RoutedEventArgs e) => OpenLiveView(sender, control: true);
+
+        private async void OpenLiveView(object sender, bool control)
+        {
+            var st = (sender as MenuItem)?.Tag as Station;
+            if (st == null) return;
+            var ip = st.Ip ?? await Task.Run(() => LabClient.Resolve(st.Name));
+            string error = ip == null ? "Nie znam adresu komputera." : await ScreenViewer.OpenAsync(st, ip, hardwareEncoder: false, control: control);
+            if (error != null) MessageDialog.Error(Window.GetWindow(this), $"{st.Name}: {error}");
+        }
+
         // ---------- Instalator ----------
 
         private void Installer_Click(object sender, RoutedEventArgs e)

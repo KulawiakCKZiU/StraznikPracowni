@@ -79,6 +79,11 @@
             <MenuItem Header="Przeglądaj pliki…" Tag="{Binding}" Click="Files_Click"
                       Visibility="{Binding OnlineVisibility}" />
             <Separator />
+            <MenuItem Header="Podgląd na żywo (test)" Tag="{Binding}" Click="LiveView_Click"
+                      Visibility="{Binding OnlineVisibility}" />
+            <MenuItem Header="Steruj komputerem (test)" Tag="{Binding}" Click="LiveControl_Click"
+                      Visibility="{Binding OnlineVisibility}" />
+            <Separator />
             <MenuItem Header="Usuń z listy" Tag="{Binding}" Click="Remove_Click" />
             <MenuItem Header="Odinstaluj agenta (zdejmuje blokady)" Tag="{Binding}" Click="UninstallAgent_Click"
                       Visibility="{Binding OnlineVisibility}" />
