@@ -102,7 +102,8 @@ namespace StraznikPracowni
             {
                 bool service = System.Security.Principal.WindowsIdentity.GetCurrent().IsSystem;
                 string exe = ScreenProtocol.Extract(service ? AgentInstaller.InstallFolder : Path.Combine(Path.GetTempPath(), "StraznikPracowni"));
-                helper = Helper.Start(exe, request.Str("encoder") == "hw" ? "capture hw" : "capture");
+                // mode "thumb" = miniatura do podglądu całej pracowni (480×270, do 10 kl/s)
+                helper = Helper.Start(exe, "capture" + (request.Str("encoder") == "hw" ? " hw" : "") + (request.Str("mode") == "thumb" ? " thumb" : ""));
             }
             catch (Exception ex)
             {

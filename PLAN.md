@@ -93,5 +93,12 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    (lokalny kursor ukryty nad obrazem). U ucznia pomocnik robi SendInput na aktywnym pulpicie (przełącza się sam:
    ekran logowania, UAC); po rozłączeniu puszcza wciśnięte klawisze/przyciski. Pełny ekran: F11 / Ctrl+Alt+Pause.
    Ctrl+Alt+Del nie da się przekazać (Windows obsługuje go lokalnie).
-   Dalej: krok 3 – miniatury wszystkich stanowisk, ekran nauczyciela na stanowiskach, blokada ekranów.
+   ✅ 2.9.1 przetestowane przez użytkownika („działa świetnie”), commit 681189f.
+   🧪 2.10.0 (krok 3a): przycisk „Podgląd pracowni” (obok przełącznika widoku) – jedno okno z miniaturami
+   wszystkich komputerów (albo zaznaczonych). Uczeń: `capture thumb` – zmniejszanie kartą (mipmapy, 1/4 → 480×270),
+   do 10 kl/s, 0,4 Mb/s, bez kursora, ~1–2% CPU. Konsola (ScreenWall.cs): połączenie „screen.stream” z mode=thumb do
+   każdego stanowiska, ponawianie co 5 s, PING co 5 s; okno `wall` (C++): dekoder na kafelek, jeden procesor wideo
+   D3D11, napisy Direct2D; dwuklik = pełny podgląd, PPM = podgląd/sterowanie, F11 = pełny ekran.
+   Uwaga: Windows pozwala tylko na kilka jednoczesnych przechwyceń jednego ekranu (DXGI_ERROR_NOT_CURRENTLY_AVAILABLE).
+   Dalej: ekran nauczyciela na stanowiskach, blokada ekranów.
 5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali, tryby (Lekcja/Sprawdzian/Wolne), harmonogram.

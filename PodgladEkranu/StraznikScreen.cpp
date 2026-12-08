@@ -53,6 +53,10 @@
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "oleaut32.lib")
+#include <d2d1.h>
+#include <dwrite.h>
+#pragma comment(lib, "d2d1.lib")
+#pragma comment(lib, "dwrite.lib")
 
 template <class T> static void SafeRelease(T*& p) { if (p) { p->Release(); p = nullptr; } }
 
@@ -243,9 +247,21 @@ struct Capture
     ID3D11DeviceContext* ctx = nullptr;
     IDXGIOutputDuplication* dup = nullptr;
     ID3D11Texture2D* staging = nullptr;
+    ID3D11Texture2D* mips = nullptr;            // tryb miniatury: zmniejszanie kartą (mipmapy)
+    ID3D11ShaderResourceView* mipsView = nullptr;
     int w = 0, h = 0;
+    int shift = 0;                              // 0 = pełny obraz, 2 = 1/4 szerokości i wysokości
 
-    void Release() { SafeRelease(staging); SafeRelease(dup); SafeRelease(ctx); SafeRelease(dev); }
+    void Release() { SafeRelease(mipsView); SafeRelease(mips); SafeRelease(staging); SafeRelease(dup); SafeRelease(ctx); SafeRelease(dev); }
+
+    // Klatka z pulpitu -> tekstura do odczytu (w trybie miniatury najpierw zmniejszona na karcie).
+    void Grab(ID3D11Texture2D* tex)
+    {
+        if (!shift) { ctx->CopyResource(staging, tex); return; }
+        ctx->CopySubresourceRegion(mips, 0, 0, 0, 0, tex, 0, nullptr);
+        ctx->GenerateMips(mipsView);
+        ctx->CopySubresourceRegion(staging, 0, 0, 0, 0, mips, (UINT)shift, nullptr);
+    }
 
     // Ekran główny (współrzędne 0,0) na karcie, do której jest podłączony.
     bool Init(std::string& error)
@@ -289,12 +305,23 @@ struct Capture
 
         DXGI_OUTDUPL_DESC dd;
         dup->GetDesc(&dd);
-        w = (int)dd.ModeDesc.Width & ~1;
-        h = (int)dd.ModeDesc.Height & ~1;
+        UINT fw = dd.ModeDesc.Width, fh = dd.ModeDesc.Height;
+        w = (int)(fw >> shift) & ~1;
+        h = (int)(fh >> shift) & ~1;
 
         D3D11_TEXTURE2D_DESC td = {};
-        td.Width = dd.ModeDesc.Width; td.Height = dd.ModeDesc.Height; td.MipLevels = 1; td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1;
+        td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1;
+        if (shift)
+        {
+            td.Width = fw; td.Height = fh; td.MipLevels = shift + 1;
+            td.Usage = D3D11_USAGE_DEFAULT;
+            td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+            td.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+            if (FAILED(dev->CreateTexture2D(&td, nullptr, &mips)) || FAILED(dev->CreateShaderResourceView(mips, nullptr, &mipsView)))
+            { error = "tekstura miniatury"; return false; }
+            td.BindFlags = 0; td.MiscFlags = 0;
+        }
+        td.Width = fw >> shift; td.Height = fh >> shift; td.MipLevels = 1;
         td.Usage = D3D11_USAGE_STAGING; td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
         if (FAILED(dev->CreateTexture2D(&td, nullptr, &staging))) { error = "CreateTexture2D"; return false; }
         return true;
@@ -374,6 +401,8 @@ struct Encoder
     std::condition_variable creditCv;
     std::function<void(IMFSample*, const Timing&, bool)> onOutput;
 
+    UINT32 bitrate = 12000000, fps = 60;
+
     bool Init(int w, int h, bool hw, std::string& error)
     {
         MFT_REGISTER_TYPE_INFO in = { MFMediaType_Video, MFVideoFormat_NV12 };
@@ -428,7 +457,7 @@ struct Encoder
             VARIANT v; VariantInit(&v);
             v.vt = VT_BOOL; v.boolVal = VARIANT_TRUE; api->SetValue(&CODECAPI_AVLowLatencyMode, &v);
             v.vt = VT_UI4; v.ulVal = eAVEncCommonRateControlMode_CBR; api->SetValue(&CODECAPI_AVEncCommonRateControlMode, &v);
-            v.vt = VT_UI4; v.ulVal = 12000000; api->SetValue(&CODECAPI_AVEncCommonMeanBitRate, &v);
+            v.vt = VT_UI4; v.ulVal = bitrate; api->SetValue(&CODECAPI_AVEncCommonMeanBitRate, &v);
             v.vt = VT_UI4; v.ulVal = 0; api->SetValue(&CODECAPI_AVEncMPVDefaultBPictureCount, &v);
             v.vt = VT_UI4; v.ulVal = 600; api->SetValue(&CODECAPI_AVEncMPVGOPSize, &v);
             v.vt = VT_UI4; v.ulVal = 0; api->SetValue(&CODECAPI_AVEncCommonQualityVsSpeed, &v); // szybkość
@@ -438,9 +467,9 @@ struct Encoder
         MFCreateMediaType(&t);
         t->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
         t->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
-        t->SetUINT32(MF_MT_AVG_BITRATE, 12000000);
+        t->SetUINT32(MF_MT_AVG_BITRATE, bitrate);
         MFSetAttributeSize(t, MF_MT_FRAME_SIZE, w, h);
-        MFSetAttributeRatio(t, MF_MT_FRAME_RATE, 60, 1);
+        MFSetAttributeRatio(t, MF_MT_FRAME_RATE, fps, 1);
         MFSetAttributeRatio(t, MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
         t->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
         t->SetUINT32(MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_Main);
@@ -452,7 +481,7 @@ struct Encoder
         t->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
         t->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12);
         MFSetAttributeSize(t, MF_MT_FRAME_SIZE, w, h);
-        MFSetAttributeRatio(t, MF_MT_FRAME_RATE, 60, 1);
+        MFSetAttributeRatio(t, MF_MT_FRAME_RATE, fps, 1);
         MFSetAttributeRatio(t, MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
         t->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
         hr = mft->SetInputType(0, t, 0);
@@ -691,7 +720,7 @@ struct Injector
 
 static std::atomic<bool> g_forceKey{ true };
 
-static int RunCapture(bool preferHardware)
+static int RunCapture(bool preferHardware, bool thumb)
 {
     g_out = GetStdHandle(STD_OUTPUT_HANDLE);
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
@@ -716,16 +745,23 @@ static int RunCapture(bool preferHardware)
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
 
     Capture cap;
+    cap.shift = thumb ? 2 : 0; // miniatura: 1920x1080 -> 480x270
     std::string error;
     while (!cap.Init(error)) { SendInfo("Przechwytywanie: " + error); Sleep(1000); }
 
-    auto encPtr = std::make_unique<Encoder>();
+    auto newEncoder = [thumb]
+    {
+        auto e = std::make_unique<Encoder>();
+        if (thumb) { e->bitrate = 400000; e->fps = 10; }
+        return e;
+    };
+    auto encPtr = newEncoder();
     std::string hwError;
     if (GetEnvironmentVariableA("STRAZNIK_SCREEN_SW", nullptr, 0) > 0) preferHardware = false; // do porównań
     if (!preferHardware || !encPtr->Init(cap.w, cap.h, true, hwError))
     {
         std::string swError;
-        encPtr = std::make_unique<Encoder>();
+        encPtr = newEncoder();
         if (!encPtr->Init(cap.w, cap.h, false, swError)) { SendInfo("Koder H.264 niedostępny: " + hwError + "; " + swError); return 1; }
     }
     Encoder& enc = *encPtr;
@@ -759,16 +795,22 @@ static int RunCapture(bool preferHardware)
     Pointer ptr;
     bool haveFrame = false;
     LONGLONG t0 = 0;
+    // Miniatura: najwyżej 10 klatek/s; zmiana między klatkami czeka i trafia do najbliższej.
+    const double minInterval = thumb ? 100 : 0;
+    double lastEncode = 0;
+    bool pending = false;
 
     for (;;)
     {
         DXGI_OUTDUPL_FRAME_INFO fi;
         IDXGIResource* res = nullptr;
         double a = NowMs();
-        HRESULT hr = cap.dup->AcquireNextFrame(250, &fi, &res);
+        UINT wait = pending ? (UINT)std::max(1.0, minInterval - (a - lastEncode)) : 250;
+        HRESULT hr = cap.dup->AcquireNextFrame(wait, &fi, &res);
         if (hr == DXGI_ERROR_WAIT_TIMEOUT)
         {
             if (g_forceKey && haveFrame) { /* ekran stoi, a podgląd prosi o klatkę kluczową – kodujemy ostatni obraz */ }
+            else if (pending && NowMs() - lastEncode >= minInterval) { /* zaległa zmiana z miniatury */ }
             else continue;
         }
         else if (FAILED(hr))
@@ -782,7 +824,6 @@ static int RunCapture(bool preferHardware)
         }
 
         double capStart = a;
-        Dbg("acquire 0x%08X present=%lld mouse=%lld", (unsigned)hr, res ? fi.LastPresentTime.QuadPart : -1LL, res ? fi.LastMouseUpdateTime.QuadPart : -1LL);
         if (res)
         {
             if (fi.LastPresentTime.QuadPart != 0)
@@ -790,7 +831,7 @@ static int RunCapture(bool preferHardware)
                 ID3D11Texture2D* tex = nullptr;
                 res->QueryInterface(IID_PPV_ARGS(&tex));
                 capStart = NowMs();
-                cap.ctx->CopyResource(cap.staging, tex);
+                cap.Grab(tex);
                 D3D11_MAPPED_SUBRESOURCE m;
                 if (SUCCEEDED(cap.ctx->Map(cap.staging, 0, D3D11_MAP_READ, 0, &m)))
                 {
@@ -815,16 +856,20 @@ static int RunCapture(bool preferHardware)
             }
             res->Release();
             cap.dup->ReleaseFrame();
-            if (fi.LastPresentTime.QuadPart == 0 && fi.LastMouseUpdateTime.QuadPart == 0 && !g_forceKey) continue;
+            if (fi.LastPresentTime.QuadPart == 0 && fi.LastMouseUpdateTime.QuadPart == 0 && !g_forceKey && !pending) continue;
         }
         if (!haveFrame) continue;
+        if (thumb && hr == S_OK && fi.LastPresentTime.QuadPart == 0 && !g_forceKey && !pending) continue; // sam ruch myszy – miniatura jest bez kursora
+        if (minInterval > 0 && !g_forceKey && NowMs() - lastEncode < minInterval) { pending = true; continue; }
+        pending = false;
+        lastEncode = NowMs();
         float captureMs = (float)(NowMs() - capStart);
 
         // Kursor rysujemy na chwilę (zapamiętując piksele pod nim), konwertujemy, przywracamy.
         double c0 = NowMs();
         std::vector<BYTE> saved;
         int cw = 0, ch = 0, cx = 0, cy = 0;
-        if (ptr.visible && !ptr.shape.empty())
+        if (!thumb && ptr.visible && !ptr.shape.empty())
         {
             cx = std::max(0, ptr.x); cy = std::max(0, ptr.y);
             cw = std::min((int)ptr.info.Width, w - cx);
@@ -860,16 +905,132 @@ static int RunCapture(bool preferHardware)
 //                       CZĘŚĆ NAUCZYCIELA: podgląd
 // ======================================================================
 
+// ---------- Dekoder H.264 (Media Foundation, programowy, małe opóźnienie) ----------
+
+struct H264Decoder
+{
+    IMFTransform* dec = nullptr;
+    int w = 0, h = 0, planeH = 0;
+    bool outputSet = false;
+    DWORD outSize = 0;
+
+    void Release() { SafeRelease(dec); outputSet = false; }
+
+    bool Init(int width, int height)
+    {
+        Release();
+        w = width; h = height; planeH = height;
+        MFT_REGISTER_TYPE_INFO in = { MFMediaType_Video, MFVideoFormat_H264 };
+        MFT_REGISTER_TYPE_INFO out = { MFMediaType_Video, MFVideoFormat_NV12 };
+        IMFActivate** acts = nullptr;
+        UINT32 count = 0;
+        if (FAILED(MFTEnumEx(MFT_CATEGORY_VIDEO_DECODER, MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_SORTANDFILTER, &in, &out, &acts, &count)) || !count)
+            return false;
+        acts[0]->ActivateObject(IID_PPV_ARGS(&dec));
+        for (UINT32 i = 0; i < count; i++) acts[i]->Release();
+        CoTaskMemFree(acts);
+        if (!dec) return false;
+
+        ICodecAPI* api = nullptr;
+        if (SUCCEEDED(dec->QueryInterface(IID_PPV_ARGS(&api))))
+        {
+            VARIANT v; VariantInit(&v); v.vt = VT_UI4; v.ulVal = TRUE;
+            api->SetValue(&CODECAPI_AVLowLatencyMode, &v);
+            api->Release();
+        }
+        IMFAttributes* attrs = nullptr;
+        if (SUCCEEDED(dec->GetAttributes(&attrs))) { attrs->SetUINT32(MF_LOW_LATENCY, TRUE); attrs->Release(); }
+
+        IMFMediaType* t = nullptr;
+        MFCreateMediaType(&t);
+        t->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
+        t->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
+        MFSetAttributeSize(t, MF_MT_FRAME_SIZE, w, h);
+        t->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
+        HRESULT hr = dec->SetInputType(0, t, 0);
+        t->Release();
+        if (FAILED(hr)) { Release(); return false; }
+        dec->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
+        dec->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
+        return true;
+    }
+
+    bool SetOutput()
+    {
+        for (DWORD i = 0;; i++)
+        {
+            IMFMediaType* t = nullptr;
+            if (FAILED(dec->GetOutputAvailableType(0, i, &t))) return false;
+            GUID sub; t->GetGUID(MF_MT_SUBTYPE, &sub);
+            if (sub == MFVideoFormat_NV12)
+            {
+                HRESULT hr = dec->SetOutputType(0, t, 0);
+                UINT32 ow = 0, oh = 0;
+                MFGetAttributeSize(t, MF_MT_FRAME_SIZE, &ow, &oh);
+                planeH = (int)oh;
+                t->Release();
+                MFT_OUTPUT_STREAM_INFO osi = {};
+                dec->GetOutputStreamInfo(0, &osi);
+                outSize = osi.cbSize;
+                outputSet = SUCCEEDED(hr);
+                return outputSet;
+            }
+            t->Release();
+        }
+    }
+
+    // Dekoduje jedną porcję; onFrame(scan, pitch, wysokość płaszczyzny Y) dla każdej gotowej klatki NV12.
+    // false = dekoder odrzucił dane (trzeba poprosić o klatkę kluczową).
+    bool Decode(const BYTE* data, DWORD size, const std::function<void(const BYTE*, LONG, int)>& onFrame)
+    {
+        IMFSample* s = nullptr; IMFMediaBuffer* buf = nullptr;
+        MFCreateSample(&s);
+        MFCreateMemoryBuffer(size, &buf);
+        BYTE* p = nullptr; buf->Lock(&p, nullptr, nullptr); memcpy(p, data, size); buf->Unlock();
+        buf->SetCurrentLength(size);
+        s->AddBuffer(buf); buf->Release();
+        HRESULT hr = dec->ProcessInput(0, s, 0);
+        s->Release();
+        Dbg("ProcessInput 0x%08X", (unsigned)hr);
+        if (FAILED(hr)) return false;
+
+        for (;;)
+        {
+            if (!outputSet && !SetOutput()) return true;
+            MFT_OUTPUT_DATA_BUFFER ob = {};
+            IMFSample* os = nullptr; IMFMediaBuffer* ob1 = nullptr;
+            MFCreateSample(&os);
+            MFCreateMemoryBuffer(outSize ? outSize : (DWORD)(w * planeH * 3 / 2), &ob1);
+            os->AddBuffer(ob1); ob1->Release();
+            ob.pSample = os;
+            DWORD status = 0;
+            hr = dec->ProcessOutput(0, 1, &ob, &status);
+            if (ob.pEvents) ob.pEvents->Release();
+            Dbg("ProcessOutput 0x%08X", (unsigned)hr);
+            if (hr == MF_E_TRANSFORM_STREAM_CHANGE) { os->Release(); outputSet = false; continue; }
+            if (FAILED(hr)) { os->Release(); return true; }
+
+            IMFMediaBuffer* mb = nullptr;
+            os->GetBufferByIndex(0, &mb);
+            IMF2DBuffer* b2 = nullptr;
+            BYTE* scan = nullptr; LONG pitch = 0;
+            bool locked2d = SUCCEEDED(mb->QueryInterface(IID_PPV_ARGS(&b2))) && SUCCEEDED(b2->Lock2D(&scan, &pitch));
+            DWORD len = 0;
+            if (!locked2d) { mb->Lock(&scan, nullptr, &len); pitch = w; }
+            onFrame(scan, pitch, planeH ? planeH : h);
+            if (locked2d) b2->Unlock2D(); else mb->Unlock();
+            SafeRelease(b2); mb->Release(); os->Release();
+        }
+    }
+};
+
 struct Viewer
 {
     HWND wnd = nullptr;
     std::wstring title;
     int w = 0, h = 0;
 
-    IMFTransform* dec = nullptr;
-    int planeH = 0;
-    bool outputSet = false;
-    DWORD outSize = 0;
+    H264Decoder dec;
 
     // Statystyki
     std::string info;
@@ -1062,121 +1223,24 @@ static void UpdateTitle()
     SetWindowTextW(v.wnd, buf);
 }
 
-static bool InitDecoder(int w, int h)
-{
-    MFT_REGISTER_TYPE_INFO in = { MFMediaType_Video, MFVideoFormat_H264 };
-    MFT_REGISTER_TYPE_INFO out = { MFMediaType_Video, MFVideoFormat_NV12 };
-    IMFActivate** acts = nullptr;
-    UINT32 count = 0;
-    if (FAILED(MFTEnumEx(MFT_CATEGORY_VIDEO_DECODER, MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_SORTANDFILTER, &in, &out, &acts, &count)) || !count)
-        return false;
-    acts[0]->ActivateObject(IID_PPV_ARGS(&g_v.dec));
-    for (UINT32 i = 0; i < count; i++) acts[i]->Release();
-    CoTaskMemFree(acts);
-    if (!g_v.dec) return false;
-
-    ICodecAPI* api = nullptr;
-    if (SUCCEEDED(g_v.dec->QueryInterface(IID_PPV_ARGS(&api))))
-    {
-        VARIANT v; VariantInit(&v); v.vt = VT_UI4; v.ulVal = TRUE;
-        api->SetValue(&CODECAPI_AVLowLatencyMode, &v);
-        api->Release();
-    }
-    IMFAttributes* attrs = nullptr;
-    if (SUCCEEDED(g_v.dec->GetAttributes(&attrs))) { attrs->SetUINT32(MF_LOW_LATENCY, TRUE); attrs->Release(); }
-
-    IMFMediaType* t = nullptr;
-    MFCreateMediaType(&t);
-    t->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-    t->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
-    MFSetAttributeSize(t, MF_MT_FRAME_SIZE, w, h);
-    t->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
-    HRESULT hr = g_v.dec->SetInputType(0, t, 0);
-    t->Release();
-    if (FAILED(hr)) return false;
-    g_v.dec->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
-    g_v.dec->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
-    return true;
-}
-
-static bool SetDecoderOutput()
-{
-    for (DWORD i = 0;; i++)
-    {
-        IMFMediaType* t = nullptr;
-        if (FAILED(g_v.dec->GetOutputAvailableType(0, i, &t))) return false;
-        GUID sub; t->GetGUID(MF_MT_SUBTYPE, &sub);
-        if (sub == MFVideoFormat_NV12)
-        {
-            HRESULT hr = g_v.dec->SetOutputType(0, t, 0);
-            UINT32 ow = 0, oh = 0;
-            MFGetAttributeSize(t, MF_MT_FRAME_SIZE, &ow, &oh);
-            g_v.planeH = (int)oh;
-            t->Release();
-            MFT_OUTPUT_STREAM_INFO osi = {};
-            g_v.dec->GetOutputStreamInfo(0, &osi);
-            g_v.outSize = osi.cbSize;
-            g_v.outputSet = SUCCEEDED(hr);
-            return g_v.outputSet;
-        }
-        t->Release();
-    }
-}
-
 static void DecodeAndShow(const BYTE* data, DWORD size)
 {
     double d0 = NowMs();
-    IMFSample* s = nullptr; IMFMediaBuffer* buf = nullptr;
-    MFCreateSample(&s);
-    MFCreateMemoryBuffer(size, &buf);
-    BYTE* p = nullptr; buf->Lock(&p, nullptr, nullptr); memcpy(p, data, size); buf->Unlock();
-    buf->SetCurrentLength(size);
-    s->AddBuffer(buf); buf->Release();
-    HRESULT hr = g_v.dec->ProcessInput(0, s, 0);
-    s->Release();
-    Dbg("ProcessInput 0x%08X", (unsigned)hr);
-    if (FAILED(hr)) { RequestKeyframe(); return; }
-
-    for (;;)
+    bool ok = g_v.dec.Decode(data, size, [&](const BYTE* scan, LONG pitch, int planeH)
     {
-        if (!g_v.outputSet && !SetDecoderOutput()) return;
-        MFT_OUTPUT_DATA_BUFFER ob = {};
-        IMFSample* os = nullptr; IMFMediaBuffer* ob1 = nullptr;
-        MFCreateSample(&os);
-        MFCreateMemoryBuffer(g_v.outSize ? g_v.outSize : (DWORD)(g_v.w * g_v.planeH * 3 / 2), &ob1);
-        os->AddBuffer(ob1); ob1->Release();
-        ob.pSample = os;
-        DWORD status = 0;
-        hr = g_v.dec->ProcessOutput(0, 1, &ob, &status);
-        if (ob.pEvents) ob.pEvents->Release();
-        Dbg("ProcessOutput 0x%08X", (unsigned)hr);
-        if (hr == MF_E_TRANSFORM_STREAM_CHANGE) { os->Release(); g_v.outputSet = false; continue; }
-        if (FAILED(hr)) { os->Release(); break; }
         double d1 = NowMs();
-
-        IMFMediaBuffer* mb = nullptr;
-        os->GetBufferByIndex(0, &mb);
-        IMF2DBuffer* b2 = nullptr;
-        BYTE* scan = nullptr; LONG pitch = 0;
-        bool locked2d = SUCCEEDED(mb->QueryInterface(IID_PPV_ARGS(&b2))) && SUCCEEDED(b2->Lock2D(&scan, &pitch));
-        DWORD len = 0;
-        if (!locked2d) { mb->Lock(&scan, nullptr, &len); pitch = g_v.w; }
-        g_r.Upload(scan, pitch, g_v.planeH ? g_v.planeH : g_v.h);
-        if (locked2d) b2->Unlock2D(); else mb->Unlock();
-        SafeRelease(b2); mb->Release(); os->Release();
+        g_r.Upload(scan, pitch, planeH);
         double d2 = NowMs();
-
         // Rysuje wątek okna (DXGI nie lubi Present z innego wątku niż właściciel okna); czas mierzy on sam.
         g_presentQueued = d2;
         PostMessageW(g_v.wnd, WM_APP_PRESENT, 0, 0);
-
         g_v.decMs = g_v.decMs * 0.8 + (d1 - d0) * 0.2;
         g_v.cnvMs = g_v.cnvMs * 0.8 + (d2 - d1) * 0.2;
         g_v.frames++;
         d0 = NowMs();
-    }
+    });
+    if (!ok) RequestKeyframe();
 }
-
 
 static void ViewerReader()
 {
@@ -1213,10 +1277,10 @@ static void ViewerReader()
         else if (type == PkVideo && n > sizeof(FrameHeader))
         {
             memcpy(&g_v.last, body, sizeof(FrameHeader));
-            if (!g_v.dec)
+            if (!g_v.dec.dec)
             {
                 g_v.w = (int)g_v.last.width; g_v.h = (int)g_v.last.height;
-                if (!InitDecoder(g_v.w, g_v.h)) { g_v.info = "Brak dekodera H.264"; UpdateTitle(); continue; }
+                if (!g_v.dec.Init(g_v.w, g_v.h)) { g_v.info = "Brak dekodera H.264"; UpdateTitle(); continue; }
                 if (!SendMessageW(g_v.wnd, WM_APP_INIT, 0, 0)) { g_v.info = "Wyświetlanie: " + g_r.error; UpdateTitle(); continue; }
             }
             g_v.bytes += n;
@@ -1450,14 +1514,476 @@ static int RunViewer(const std::wstring& title, bool control)
     ExitProcess(0);
 }
 
+// ======================================================================
+//          CZĘŚĆ NAUCZYCIELA: podgląd całej pracowni (miniatury)
+// ======================================================================
+// Od konsoli: PkWallText [nr][pole: 0 nazwa, 1 stan][UTF-8], PkWallVideo [nr][FrameHeader][H.264].
+// Do konsoli: PkKeyFrame [nr], PkWallOpen [nr][0 = podgląd, 1 = sterowanie].
+
+enum : uint8_t { PkWallVideo = 8, PkWallText = 9, PkWallOpen = 10 };
+
+struct WallTile
+{
+    std::wstring name, status;
+    H264Decoder dec;                                  // tylko wątek czytający
+    int w = 0, h = 0;
+    ID3D11Texture2D* tex = nullptr;
+    ID3D11Texture2D* staging = nullptr;
+    ID3D11VideoProcessorInputView* view = nullptr;
+    bool have = false;
+    RECT cell = {}, image = {};                       // układ (wątek okna)
+
+    void ReleaseGpu() { SafeRelease(view); SafeRelease(staging); SafeRelease(tex); have = false; }
+};
+
+struct Wall
+{
+    HWND wnd = nullptr;
+    std::recursive_mutex lock;
+    std::vector<std::unique_ptr<WallTile>> tiles;     // indeks = numer od konsoli
+    ID3D11Device* dev = nullptr;
+    ID3D11DeviceContext* ctx = nullptr;
+    IDXGISwapChain1* sc = nullptr;
+    ID3D11VideoDevice* vdev = nullptr;
+    ID3D11VideoContext* vctx = nullptr;
+    ID3D11VideoProcessorEnumerator* en = nullptr;
+    ID3D11VideoProcessor* vp = nullptr;
+    ID3D11VideoProcessorOutputView* outView = nullptr;
+    ID2D1Factory* d2f = nullptr;
+    ID2D1RenderTarget* d2 = nullptr;
+    ID2D1SolidColorBrush* brush = nullptr;
+    IDWriteFactory* dw = nullptr;
+    IDWriteTextFormat* fName = nullptr;
+    IDWriteTextFormat* fStatus = nullptr;
+    int bw = 0, bh = 0;
+    float scale = 1;
+    int hover = -1;
+    std::atomic<bool> dirty{ false };
+    std::string error;
+};
+
+static Wall g_w;
+
+static D2D1_COLOR_F Rgb(UINT32 rgb, float a = 1) { return D2D1::ColorF(rgb, a); }
+
+static bool WallInitGpu(HWND wnd)
+{
+    auto& w = g_w;
+    D3D_FEATURE_LEVEL fl;
+    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT, nullptr, 0, D3D11_SDK_VERSION, &w.dev, &fl, &w.ctx)))
+    { w.error = "D3D11CreateDevice"; return false; }
+    ID3D10Multithread* mt = nullptr;
+    if (SUCCEEDED(w.ctx->QueryInterface(IID_PPV_ARGS(&mt)))) { mt->SetMultithreadProtected(TRUE); mt->Release(); }
+
+    IDXGIDevice* dxdev = nullptr; IDXGIAdapter* ad = nullptr; IDXGIFactory2* fac = nullptr;
+    w.dev->QueryInterface(IID_PPV_ARGS(&dxdev));
+    dxdev->GetAdapter(&ad);
+    ad->GetParent(IID_PPV_ARGS(&fac));
+    DXGI_SWAP_CHAIN_DESC1 d = {};
+    d.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    d.SampleDesc.Count = 1;
+    d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    d.BufferCount = 2;
+    d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    d.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+    HRESULT hr = fac->CreateSwapChainForHwnd(w.dev, wnd, &d, nullptr, nullptr, &w.sc);
+    if (SUCCEEDED(hr)) fac->MakeWindowAssociation(wnd, DXGI_MWA_NO_ALT_ENTER);
+    fac->Release(); ad->Release(); dxdev->Release();
+    if (FAILED(hr)) { w.error = "CreateSwapChainForHwnd"; return false; }
+
+    if (FAILED(w.dev->QueryInterface(IID_PPV_ARGS(&w.vdev))) || FAILED(w.ctx->QueryInterface(IID_PPV_ARGS(&w.vctx))))
+    { w.error = "brak procesora wideo"; return false; }
+    D3D11_VIDEO_PROCESSOR_CONTENT_DESC cd = {};
+    cd.InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE;
+    cd.InputWidth = 480; cd.InputHeight = 270; cd.OutputWidth = 1920; cd.OutputHeight = 1080;
+    cd.InputFrameRate = { 10, 1 }; cd.OutputFrameRate = { 60, 1 };
+    cd.Usage = D3D11_VIDEO_USAGE_OPTIMAL_SPEED;
+    if (FAILED(w.vdev->CreateVideoProcessorEnumerator(&cd, &w.en)) || FAILED(w.vdev->CreateVideoProcessor(w.en, 0, &w.vp)))
+    { w.error = "CreateVideoProcessor"; return false; }
+    D3D11_VIDEO_PROCESSOR_COLOR_SPACE in = {};
+    in.Nominal_Range = D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_16_235;   // BT.601, zakres 16–235 – tak koduje uczeń
+    w.vctx->VideoProcessorSetStreamColorSpace(w.vp, 0, &in);
+    D3D11_VIDEO_PROCESSOR_COLOR_SPACE out = {};
+    w.vctx->VideoProcessorSetOutputColorSpace(w.vp, &out);
+    w.vctx->VideoProcessorSetStreamFrameFormat(w.vp, 0, D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE);
+    w.vctx->VideoProcessorSetStreamAutoProcessingMode(w.vp, 0, FALSE);
+
+    D2D1_FACTORY_OPTIONS fo = {};
+    if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_MULTI_THREADED, __uuidof(ID2D1Factory), &fo, (void**)&w.d2f)) ||
+        FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), (IUnknown**)&w.dw)))
+    { w.error = "Direct2D"; return false; }
+    w.scale = GetDpiForWindow(wnd) / 96.0f;
+    w.dw->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                           13.5f * w.scale, L"pl-pl", &w.fName);
+    w.dw->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                           12.5f * w.scale, L"pl-pl", &w.fStatus);
+    for (auto* f : { w.fName, w.fStatus })
+    {
+        f->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        DWRITE_TRIMMING trim = { DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0 };
+        f->SetTrimming(&trim, nullptr);
+    }
+    return true;
+}
+
+// Bufor okna o nowym rozmiarze: widok wyjścia dla procesora wideo i powierzchnia do rysowania napisów.
+static bool WallTargets(int cw, int ch)
+{
+    auto& w = g_w;
+    if (cw == w.bw && ch == w.bh && w.outView && w.d2) return true;
+    SafeRelease(w.outView); SafeRelease(w.brush); SafeRelease(w.d2);
+    if (FAILED(w.sc->ResizeBuffers(0, cw, ch, DXGI_FORMAT_UNKNOWN, 0))) return false;
+    w.bw = cw; w.bh = ch;
+    ID3D11Texture2D* back = nullptr;
+    if (FAILED(w.sc->GetBuffer(0, IID_PPV_ARGS(&back)))) return false;
+    D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC ov = {};
+    ov.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D;
+    w.vdev->CreateVideoProcessorOutputView(back, w.en, &ov, &w.outView);
+    IDXGISurface* surf = nullptr;
+    back->QueryInterface(IID_PPV_ARGS(&surf));
+    back->Release();
+    D2D1_RENDER_TARGET_PROPERTIES rp = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT,
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96);
+    HRESULT hr = surf ? w.d2f->CreateDxgiSurfaceRenderTarget(surf, &rp, &w.d2) : E_FAIL;
+    SafeRelease(surf);
+    if (FAILED(hr)) return false;
+    w.d2->CreateSolidColorBrush(Rgb(0xFFFFFF), &w.brush);
+    w.d2->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+    return w.outView != nullptr;
+}
+
+// Siatka: liczba kolumn dająca największe obrazy 16:9 w oknie.
+static void WallLayout(int cw, int ch)
+{
+    auto& w = g_w;
+    std::vector<WallTile*> list;
+    for (auto& t : w.tiles) if (t && !t->name.empty()) list.push_back(t.get());
+    int n = (int)list.size();
+    if (!n) return;
+    float pad = 10 * w.scale, label = 26 * w.scale;
+    int bestCols = 1; float bestArea = -1;
+    for (int c = 1; c <= n; c++)
+    {
+        int r = (n + c - 1) / c;
+        float cellW = (cw - pad * (c + 1)) / c, imgH = (ch - pad * (r + 1)) / r - label;
+        if (cellW <= 0 || imgH <= 0) continue;
+        float iw = std::min(cellW, imgH * 16 / 9), ih = iw * 9 / 16;
+        if (iw * ih > bestArea) { bestArea = iw * ih; bestCols = c; }
+    }
+    int c = bestCols, r = (n + c - 1) / c;
+    float cellW = (cw - pad * (c + 1)) / c, cellH = (ch - pad * (r + 1)) / r;
+    float iw = std::min(cellW, (cellH - label) * 16 / 9), ih = iw * 9 / 16;
+    float tileW = iw, tileH = ih + label;
+    float offX = (cw - (tileW * c + pad * (c - 1))) / 2, offY = (ch - (tileH * r + pad * (r - 1))) / 2;
+    for (int i = 0; i < n; i++)
+    {
+        auto* t = list[i];
+        float x = offX + (i % c) * (tileW + pad), y = offY + (i / c) * (tileH + pad);
+        t->cell = { (LONG)x, (LONG)y, (LONG)(x + tileW), (LONG)(y + tileH) };
+        // Obraz w proporcjach strumienia (zwykle 16:9), wyśrodkowany nad paskiem z nazwą.
+        float aw = iw, ah = ih;
+        if (t->w > 0 && t->h > 0) { float s = std::min(iw / t->w, ih / t->h); aw = t->w * s; ah = t->h * s; }
+        float ix = x + (iw - aw) / 2, iy = y + (ih - ah) / 2;
+        t->image = { (LONG)ix, (LONG)iy, (LONG)(ix + aw), (LONG)(iy + ah) };
+    }
+}
+
+static void WallRender()
+{
+    auto& w = g_w;
+    std::lock_guard<std::recursive_mutex> g(w.lock);
+    if (!w.sc) return;
+    RECT rc; GetClientRect(w.wnd, &rc);
+    int cw = std::max<LONG>(rc.right, 1), ch = std::max<LONG>(rc.bottom, 1);
+    if (!WallTargets(cw, ch)) return;
+    WallLayout(cw, ch);
+
+    w.d2->BeginDraw();
+    w.d2->Clear(Rgb(0x12121A));
+    bool any = false;
+    for (size_t i = 0; i < w.tiles.size(); i++)
+    {
+        auto* t = w.tiles[i].get();
+        if (!t || t->name.empty()) continue;
+        any = true;
+        D2D1_ROUNDED_RECT rr = { D2D1::RectF((float)t->cell.left, (float)t->cell.top, (float)t->cell.right, (float)t->cell.bottom), 6 * w.scale, 6 * w.scale };
+        w.brush->SetColor(Rgb(0x1E1F2C));
+        w.d2->FillRoundedRectangle(rr, w.brush);
+        w.brush->SetColor(Rgb(0x0A0A10));
+        w.d2->FillRectangle(D2D1::RectF((float)t->image.left, (float)t->image.top, (float)t->image.right, (float)t->image.bottom), w.brush);
+    }
+    if (!any)
+    {
+        w.brush->SetColor(Rgb(0x9A9AB0));
+        w.d2->DrawTextW(L"Brak stanowisk", 14, w.fStatus, D2D1::RectF(0, 0, (float)cw, (float)ch), w.brush);
+    }
+    w.d2->EndDraw();
+
+    for (auto& tp : w.tiles)
+    {
+        auto* t = tp.get();
+        if (!t || t->name.empty() || !t->have || !t->view) continue;
+        RECT src = { 0, 0, t->w, t->h };
+        w.vctx->VideoProcessorSetStreamSourceRect(w.vp, 0, TRUE, &src);
+        w.vctx->VideoProcessorSetStreamDestRect(w.vp, 0, TRUE, &t->image);
+        w.vctx->VideoProcessorSetOutputTargetRect(w.vp, TRUE, &t->image);
+        D3D11_VIDEO_PROCESSOR_STREAM st = {};
+        st.Enable = TRUE;
+        st.pInputSurface = t->view;
+        w.vctx->VideoProcessorBlt(w.vp, w.outView, 0, 1, &st);
+    }
+
+    w.d2->BeginDraw();
+    for (size_t i = 0; i < w.tiles.size(); i++)
+    {
+        auto* t = w.tiles[i].get();
+        if (!t || t->name.empty()) continue;
+        float x0 = (float)t->cell.left, x1 = (float)t->cell.right, yl = (float)t->image.bottom, y1 = (float)t->cell.bottom;
+        float m = 8 * w.scale;
+        std::wstring st = t->status;
+        if (st.empty() && !t->have) st = L"łączenie…";
+        w.brush->SetColor(Rgb(0xF2F2F8));
+        w.d2->DrawTextW(t->name.c_str(), (UINT32)t->name.size(), w.fName, D2D1::RectF(x0 + m, yl, x1 - m, y1), w.brush);
+        if (!t->have)
+        {
+            w.brush->SetColor(Rgb(0x9A9AB0));
+            w.fStatus->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+            w.d2->DrawTextW(st.c_str(), (UINT32)st.size(), w.fStatus,
+                D2D1::RectF((float)t->image.left + m, (float)t->image.top, (float)t->image.right - m, (float)t->image.bottom), w.brush);
+            w.fStatus->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+        }
+        if ((int)i == w.hover)
+        {
+            w.brush->SetColor(Rgb(0x8A3CFF));
+            D2D1_ROUNDED_RECT rr = { D2D1::RectF(x0 + 1, (float)t->cell.top + 1, x1 - 1, y1 - 1), 6 * w.scale, 6 * w.scale };
+            w.d2->DrawRoundedRectangle(rr, w.brush, 2 * w.scale);
+        }
+    }
+    w.d2->EndDraw();
+    w.sc->Present(1, 0);
+}
+
+static void WallRequestRender()
+{
+    if (!g_w.dirty.exchange(true)) PostMessageW(g_w.wnd, WM_APP_PRESENT, 0, 0);
+}
+
+static WallTile& WallTileAt(int idx)
+{
+    auto& v = g_w.tiles;
+    if ((int)v.size() <= idx) v.resize(idx + 1);
+    if (!v[idx]) v[idx] = std::make_unique<WallTile>();
+    return *v[idx];
+}
+
+// Nowa klatka kafelka -> tekstura NV12 na karcie (wątek czytający, pod blokadą).
+static void WallUpload(WallTile& t, const BYTE* src, LONG pitch, int planeH)
+{
+    auto& w = g_w;
+    if (!t.tex)
+    {
+        D3D11_TEXTURE2D_DESC td = {};
+        td.Width = t.w; td.Height = t.h; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_NV12;
+        td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT;
+        D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC iv = {};
+        iv.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
+        const UINT binds[] = { D3D11_BIND_RENDER_TARGET, 0u, (UINT)D3D11_BIND_DECODER, D3D11_BIND_SHADER_RESOURCE };
+        for (UINT bf : binds)
+        {
+            td.BindFlags = bf;
+            SafeRelease(t.tex);
+            if (FAILED(w.dev->CreateTexture2D(&td, nullptr, &t.tex))) continue;
+            if (SUCCEEDED(w.vdev->CreateVideoProcessorInputView(t.tex, w.en, &iv, &t.view))) break;
+        }
+        td.Usage = D3D11_USAGE_STAGING; td.BindFlags = 0; td.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        if (!t.view || FAILED(w.dev->CreateTexture2D(&td, nullptr, &t.staging))) { t.ReleaseGpu(); t.status = L"błąd wyświetlania"; return; }
+    }
+    D3D11_MAPPED_SUBRESOURCE m;
+    if (FAILED(w.ctx->Map(t.staging, 0, D3D11_MAP_WRITE, 0, &m))) return;
+    BYTE* dst = (BYTE*)m.pData;
+    for (int r = 0; r < t.h; r++) memcpy(dst + (size_t)r * m.RowPitch, src + (size_t)r * pitch, t.w);
+    const BYTE* uv = src + (size_t)pitch * planeH;
+    BYTE* duv = dst + (size_t)m.RowPitch * t.h;
+    for (int r = 0; r < t.h / 2; r++) memcpy(duv + (size_t)r * m.RowPitch, uv + (size_t)r * pitch, t.w);
+    w.ctx->Unmap(t.staging, 0);
+    w.ctx->CopyResource(t.tex, t.staging);
+    t.have = true;
+}
+
+static void WallReader()
+{
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    MFStartup(MF_VERSION, MFSTARTUP_LITE);
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+    uint8_t type;
+    std::vector<BYTE> data;
+    bool first = true;
+    while (ReadPacket(in, type, data, &first))
+    {
+        if (data.size() < 2) continue;
+        int idx = data[0];
+        if (type == PkWallText)
+        {
+            std::string text((const char*)data.data() + 2, data.size() - 2);
+            std::lock_guard<std::recursive_mutex> g(g_w.lock);
+            auto& t = WallTileAt(idx);
+            if (data[1] == 0) t.name = Wide(text);
+            else
+            {
+                t.status = Wide(text);
+                if (!t.status.empty()) { t.have = false; t.dec.Release(); } // rozłączony – po powrocie zaczynamy od klatki kluczowej
+            }
+            WallRequestRender();
+        }
+        else if (type == PkWallVideo && data.size() > 1 + sizeof(FrameHeader))
+        {
+            FrameHeader fh;
+            memcpy(&fh, data.data() + 1, sizeof(fh));
+            WallTile* tp;
+            { std::lock_guard<std::recursive_mutex> g(g_w.lock); tp = &WallTileAt(idx); }
+            auto& t = *tp;
+            if (!t.dec.dec || (int)fh.width != t.w || (int)fh.height != t.h)
+            {
+                std::lock_guard<std::recursive_mutex> g(g_w.lock);
+                t.ReleaseGpu();
+                t.w = (int)fh.width; t.h = (int)fh.height;
+                if (!t.dec.Init(t.w, t.h)) { t.status = L"brak dekodera H.264"; continue; }
+            }
+            const BYTE* h264 = data.data() + 1 + sizeof(FrameHeader);
+            DWORD n = (DWORD)(data.size() - 1 - sizeof(FrameHeader));
+            bool ok = t.dec.Decode(h264, n, [&](const BYTE* scan, LONG pitch, int planeH)
+            {
+                std::lock_guard<std::recursive_mutex> g(g_w.lock);
+                WallUpload(t, scan, pitch, planeH);
+                t.status.clear();
+                WallRequestRender();
+            });
+            if (!ok) { BYTE b = (BYTE)idx; SendPacket(PkKeyFrame, &b, 1); }
+        }
+    }
+    ExitProcess(0); // konsola zamknęła podgląd
+}
+
+static int WallHit(int x, int y)
+{
+    std::lock_guard<std::recursive_mutex> g(g_w.lock);
+    for (size_t i = 0; i < g_w.tiles.size(); i++)
+    {
+        auto* t = g_w.tiles[i].get();
+        if (t && !t->name.empty() && x >= t->cell.left && x < t->cell.right && y >= t->cell.top && y < t->cell.bottom) return (int)i;
+    }
+    return -1;
+}
+
+static void WallOpen(int idx, int mode)
+{
+    BYTE b[2] = { (BYTE)idx, (BYTE)mode };
+    SendPacket(PkWallOpen, b, 2);
+}
+
+static LRESULT CALLBACK WallProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg)
+    {
+    case WM_APP_PRESENT: g_w.dirty = false; WallRender(); return 0;
+    case WM_PAINT: ValidateRect(h, nullptr); WallRender(); return 0;
+    case WM_SIZE: WallRender(); return 0;
+    case WM_DPICHANGED:
+    {
+        RECT* r = (RECT*)lp;
+        SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        return 0;
+    }
+    case WM_MOUSEMOVE:
+    {
+        int hit = WallHit(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+        if (hit != g_w.hover)
+        {
+            g_w.hover = hit;
+            TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, h, 0 };
+            TrackMouseEvent(&tme);
+            WallRequestRender();
+        }
+        return 0;
+    }
+    case WM_MOUSELEAVE: if (g_w.hover != -1) { g_w.hover = -1; WallRequestRender(); } return 0;
+    case WM_LBUTTONDBLCLK:
+    {
+        int hit = WallHit(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+        Dbg("wall dblclk %d,%d -> %d", GET_X_LPARAM(lp), GET_Y_LPARAM(lp), hit);
+        if (hit >= 0) WallOpen(hit, 0);
+        return 0;
+    }
+    case WM_RBUTTONUP:
+    {
+        int hit = WallHit(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+        if (hit < 0) return 0;
+        HMENU m = CreatePopupMenu();
+        AppendMenuW(m, MF_STRING, 1, L"Podgląd na żywo\tdwuklik");
+        AppendMenuW(m, MF_STRING, 2, L"Steruj komputerem");
+        POINT pt = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        ClientToScreen(h, &pt);
+        int cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, h, nullptr);
+        DestroyMenu(m);
+        if (cmd) WallOpen(hit, cmd - 1);
+        return 0;
+    }
+    case WM_KEYDOWN:
+        if (wp == VK_F11 || (wp == VK_ESCAPE && g_full)) { ToggleFullscreen(h); return 0; }
+        break;
+    case WM_SYSCOMMAND:
+        if ((wp & 0xFFF0) == IDM_FULL) { ToggleFullscreen(h); return 0; }
+        break;
+    case WM_DESTROY: PostQuitMessage(0); return 0;
+    }
+    return DefWindowProcW(h, msg, wp, lp);
+}
+
+static int RunWall(const std::wstring& title)
+{
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    g_out = GetStdHandle(STD_OUTPUT_HANDLE);
+    WNDCLASSW wc = {};
+    wc.lpfnWndProc = WallProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    wc.lpszClassName = L"StraznikPracownia";
+    wc.style = CS_DBLCLKS;
+    wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
+    wc.hbrBackground = CreateSolidBrush(RGB(0x12, 0x12, 0x1A));
+    RegisterClassW(&wc);
+    g_w.wnd = CreateWindowExW(0, wc.lpszClassName, title.c_str(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+                              1280, 760, nullptr, nullptr, wc.hInstance, nullptr);
+    HMENU sys = GetSystemMenu(g_w.wnd, FALSE);
+    AppendMenuW(sys, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(sys, MF_STRING, IDM_FULL, L"Pełny ekran\tF11");
+    if (!WallInitGpu(g_w.wnd))
+    {
+        MessageBoxW(g_w.wnd, (L"Nie udało się przygotować wyświetlania: " + Wide(g_w.error)).c_str(), title.c_str(), MB_ICONERROR);
+        return 1;
+    }
+    ShowWindow(g_w.wnd, SW_SHOWMAXIMIZED);
+    std::thread(WallReader).detach();
+    MSG m;
+    while (GetMessageW(&m, nullptr, 0, 0)) { TranslateMessage(&m); DispatchMessageW(&m); }
+    ExitProcess(0);
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (argc >= 2 && wcscmp(argv[1], L"capture") == 0)
-        return RunCapture(argc >= 3 && wcscmp(argv[2], L"hw") == 0); // domyślnie koder programowy – w testach ma mniejsze opóźnienie
+    {
+        bool hw = false, thumb = false; // domyślnie koder programowy – w testach ma mniejsze opóźnienie
+        for (int i = 2; i < argc; i++) { if (!wcscmp(argv[i], L"hw")) hw = true; if (!wcscmp(argv[i], L"thumb")) thumb = true; }
+        return RunCapture(hw, thumb);
+    }
     if (argc >= 2 && wcscmp(argv[1], L"view") == 0)
         return RunViewer(argc >= 3 ? argv[2] : L"Podgląd", argc >= 4 && wcscmp(argv[3], L"control") == 0);
+    if (argc >= 2 && wcscmp(argv[1], L"wall") == 0) return RunWall(argc >= 3 ? argv[2] : L"Podgląd pracowni");
     MessageBoxW(nullptr, L"Ten program uruchamia Strażnik Pracowni.", L"Strażnik Pracowni", MB_ICONINFORMATION);
     return 0;
 }

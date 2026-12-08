@@ -15,7 +15,7 @@ namespace StraznikPracowni
     /// </summary>
     internal static class ScreenViewer
     {
-        private static readonly string Folder = Path.Combine(
+        internal static readonly string Folder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StraznikPracowni", "Podglad");
 
         /// <summary>Otwiera podgląd. null = działa; inaczej opis błędu.</summary>

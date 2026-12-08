@@ -505,6 +505,21 @@ namespace StraznikPracowni
 
         // ---------- Podgląd ekranu na żywo (wersja testowa) ----------
 
+        /// <summary>Miniatury wszystkich (albo zaznaczonych) komputerów w jednym oknie.</summary>
+        private void Wall_Click(object sender, RoutedEventArgs e)
+        {
+            var list = Selected();
+            if (list.Count == 0) list = _stations.ToList();
+            var owner = Window.GetWindow(this);
+            string error = ScreenWall.Open(list, (st, control) => Dispatcher.BeginInvoke(new Action(async () =>
+            {
+                var ip = st.Ip ?? await Task.Run(() => LabClient.Resolve(st.Name));
+                string err = ip == null ? "Nie znam adresu komputera." : await ScreenViewer.OpenAsync(st, ip, hardwareEncoder: false, control: control);
+                if (err != null) MessageDialog.Error(owner, $"{st.Name}: {err}");
+            })));
+            if (error != null) MessageDialog.Error(owner, error);
+        }
+
         private void LiveView_Click(object sender, RoutedEventArgs e) => OpenLiveView(sender, control: false);
         private void LiveControl_Click(object sender, RoutedEventArgs e) => OpenLiveView(sender, control: true);
 

@@ -329,6 +329,13 @@
                     Content="Zaznacz wszystkie" Click="SelectAll_Click" />
             <TextBlock x:Name="ScanInfo" Grid.Column="2" Style="{StaticResource Caption}" VerticalAlignment="Center"
                        HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Margin="12,0,16,0" />
+            <Button Grid.Column="3" Style="{StaticResource GhostButton}" Margin="0,0,10,0" Click="Wall_Click"
+                    ToolTip="Obraz wszystkich komputerów na żywo w jednym oknie (gdy część jest zaznaczona – tylko zaznaczonych). Dwuklik na kafelku otwiera pełny podgląd.">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE7F4;" Style="{StaticResource Icon}" FontSize="14" />
+                    <TextBlock Text="Podgląd pracowni" Margin="9,0,0,0" />
+                </StackPanel>
+            </Button>
             <Border Grid.Column="4" Background="#14FFFFFF" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
                     CornerRadius="12" Padding="3" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal">
