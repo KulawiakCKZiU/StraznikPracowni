@@ -117,7 +117,7 @@ Add-Type -AssemblyName PresentationFramework
 [xml]$x = @'
 <Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Title='Strażnik Pracowni – oddaj pracę'
  Width='540' SizeToContent='Height' WindowStartupLocation='CenterScreen' Topmost='True' ResizeMode='NoResize'
- Background='#1B1840' Foreground='White' FontFamily='Segoe UI' FontSize='14'>
+ Background='#1B1840' Foreground='White' FontFamily='Segoe UI' FontSize='14' AllowDrop='True'>
  <Window.Resources>
   <Style TargetType='Button'>
    <Setter Property='Foreground' Value='White'/><Setter Property='Background' Value='#2EFFFFFF'/>
@@ -134,16 +134,19 @@ Add-Type -AssemblyName PresentationFramework
  <StackPanel Margin='28,24,28,22'>
   <TextBlock Text='Nauczyciel prosi o przesłanie pracy' FontSize='21' FontWeight='SemiBold'/>
   <TextBlock Name='Msg' Margin='0,8,0,0' TextWrapping='Wrap' Foreground='#B9B5E6'/>
-  <Border Margin='0,18,0,0' Padding='14,12' CornerRadius='12' Background='#1FFFFFFF'>
-   <DockPanel>
-    <Button Name='Pick' DockPanel.Dock='Right' Content='Wybierz plik…'/>
-    <TextBlock Name='FileText' Text='Nie wybrano pliku' VerticalAlignment='Center' TextTrimming='CharacterEllipsis'
-               Margin='0,0,12,0' Foreground='#B9B5E6'/>
+  <Grid Margin='0,18,0,0'>
+   <Rectangle Name='Drop' RadiusX='12' RadiusY='12' Fill='#1FFFFFFF' Stroke='#7A6CFF' StrokeThickness='1.5' StrokeDashArray='5 3'/>
+   <DockPanel Margin='16,16'>
+    <Button Name='Pick' DockPanel.Dock='Right' Content='Wybierz plik…' VerticalAlignment='Center'/>
+    <StackPanel VerticalAlignment='Center' Margin='0,0,12,0'>
+     <TextBlock Name='FileText' Text='Przeciągnij tutaj plik z pracą' TextTrimming='CharacterEllipsis' Foreground='#B9B5E6'/>
+     <TextBlock Name='FileHint' Text='albo kliknij przycisk obok' FontSize='12.5' Foreground='#8A86B8' Margin='0,2,0,0'/>
+    </StackPanel>
    </DockPanel>
-  </Border>
+  </Grid>
   <TextBlock Name='Info' Margin='2,10,0,0' TextWrapping='Wrap' Foreground='#FF7AAE'/>
   <TextBlock Margin='2,6,0,0' TextWrapping='Wrap' Foreground='#8A86B8' FontSize='12.5'
-   Text='Można wysłać jeden plik. Kilka plików spakuj do ZIP (prawy przycisk myszy → Wyślij do → Folder skompresowany).'/>
+   Text='Można wysłać jeden plik. Kilka plików spakuj do ZIP (prawy przycisk myszy → Wyślij do → Folder skompresowany) i przeciągnij plik ZIP tutaj.'/>
   <StackPanel Orientation='Horizontal' HorizontalAlignment='Right' Margin='0,20,0,0'>
    <Button Name='Cancel' Content='Nie wysyłam'/>
    <Button Name='Send' Content='Wyślij nauczycielowi' Margin='10,0,0,0' Background='#5B3CFF' IsEnabled='False'/>
@@ -157,16 +160,37 @@ $FileText = $w.FindName('FileText'); $Info = $w.FindName('Info'); $w.FindName('M
 $s = @{ File = $null; Done = $false }
 function Save-Result($o) { $o | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $dir 'wynik.json') -Encoding UTF8 }
 function Format-Size($b) { if ($b -lt 1MB) { '{0:N0} KB' -f [math]::Ceiling($b / 1KB) } else { '{0:N1} MB' -f ($b / 1MB) } }
+$Drop = $w.FindName('Drop'); $FileHint = $w.FindName('FileHint')
+function Set-File($path) {
+  $f = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
+  if (-not $f) { $Info.Text = 'Nie można otworzyć tego pliku.'; return }
+  if ($f.PSIsContainer) { $Info.Text = 'To jest folder. Spakuj go do ZIP (prawy przycisk myszy, Wyślij do, Folder skompresowany) i przeciągnij plik ZIP.'; return }
+  if ($f.Length -gt $max) { $Info.Text = 'Ten plik jest za duży (limit: ' + (Format-Size $max) + ').'; return }
+  $s.File = $f; $FileText.Text = $f.Name + '   (' + (Format-Size $f.Length) + ')'; $FileText.Foreground = 'White'
+  $FileHint.Text = 'Możesz przeciągnąć inny plik, aby go zamienić.'
+  $Info.Text = ''; $Send.IsEnabled = $true
+}
 $Pick.Add_Click({
   $d = New-Object Microsoft.Win32.OpenFileDialog
   $d.Title = 'Wybierz plik z pracą'
   $d.InitialDirectory = [Environment]::GetFolderPath('Desktop')
-  if ($d.ShowDialog($w)) {
-    $f = Get-Item -LiteralPath $d.FileName
-    if ($f.Length -gt $max) { $Info.Text = 'Ten plik jest za duży (limit: ' + (Format-Size $max) + ').'; return }
-    $s.File = $f; $FileText.Text = $f.Name + '   (' + (Format-Size $f.Length) + ')'; $FileText.Foreground = 'White'
-    $Info.Text = ''; $Send.IsEnabled = $true
-  }
+  if ($d.ShowDialog($w)) { Set-File $d.FileName }
+})
+# Przeciąganie pliku z Eksploratora (albo z pulpitu) na okno.
+$w.Add_DragOver({
+  param($sender, $e)
+  if ($e.Data.GetDataPresent([Windows.DataFormats]::FileDrop)) { $e.Effects = [Windows.DragDropEffects]::Copy; $Drop.Fill = '#405B3CFF' }
+  else { $e.Effects = [Windows.DragDropEffects]::None }
+  $e.Handled = $true
+})
+$w.Add_DragLeave({ $Drop.Fill = '#1FFFFFFF' })
+$w.Add_Drop({
+  param($sender, $e)
+  $Drop.Fill = '#1FFFFFFF'
+  $files = $e.Data.GetData([Windows.DataFormats]::FileDrop)
+  if (-not $files) { return }
+  if (@($files).Count -gt 1) { $Info.Text = 'Można wysłać tylko jeden plik. Kilka plików spakuj do ZIP i przeciągnij plik ZIP.'; return }
+  Set-File (@($files)[0])
 })
 $Send.Add_Click({
   $q = [Windows.MessageBox]::Show($w, 'Wysłać plik ""' + $s.File.Name + '"" do nauczyciela?', 'Potwierdź wysłanie', 'YesNo', 'Question')
