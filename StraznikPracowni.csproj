@@ -17,7 +17,7 @@
     <GenerateAppConfig>false</GenerateAppConfig>
     <DebugType>none</DebugType>
     <Product>Strażnik Pracowni</Product>
-    <Version>2.7.2</Version>
+    <Version>2.8.0</Version>
     <!-- Znacznik kompilacji (UTC) – konsola po nim poznaje, że agent ma starszą wersję i trzeba go zaktualizować. -->
     <SourceRevisionId>build$([System.DateTime]::UtcNow.ToString("yyyyMMddHHmmss"))</SourceRevisionId>
     <!-- Własne Main (Program.cs): okno programu albo usługa agenta („/service”). -->
@@ -43,6 +43,8 @@
     <EmbeddedResource Include="Narzedzia\VeyonHosts.ps1" LogicalName="VeyonHosts.ps1" />
     <!-- Ikona farmy renderującej (z jej projektu: launcher\farma.ico) – gdy farmy jeszcze nie ma na komputerze. -->
     <EmbeddedResource Include="Narzedzia\farma.ico" LogicalName="farma.ico" />
+    <!-- Dostawca poświadczeń (C++, kompilacja: CredentialProvider\build.cmd) – agent rejestruje go na komputerze ucznia -->
+    <EmbeddedResource Include="CredentialProvider\StraznikCP.dll" LogicalName="StraznikCP.dll" />
   </ItemGroup>
 
   <!-- Czcionka Inter wbudowana w .exe (licencja SIL OFL – tekst licencji też jest wbudowany, zgodnie z jej wymogami). -->

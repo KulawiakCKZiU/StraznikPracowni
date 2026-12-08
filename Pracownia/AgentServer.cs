@@ -36,6 +36,7 @@ namespace StraznikPracowni
             PowerCommands.PrepareWakeOnLanLater(); // komputer wyłączony z menu Start też ma się dać włączyć z konsoli
             SessionCommands.CleanupLegacy();       // ustawienia autologowania po wersji 2.7.0
             CollectCommands.CleanupOld();          // resztki przerwanego zbierania prac
+            new Thread(CredentialProviderSetup.Ensure) { IsBackground = true }.Start(); // zdalne logowanie bez wpisywania
         }
 
         protected override void OnStop() => StopServer();

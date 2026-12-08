@@ -15,8 +15,9 @@ namespace StraznikPracowni
 {
     /// <summary>
     /// Zdalne logowanie na wybrane konto (jak „Zaloguj” w Veyonie) – bez restartu komputera.
-    /// Agent sprawdza hasło, w razie potrzeby wylogowuje obecnego użytkownika, a potem uruchamia na ekranie logowania
-    /// pomocnika (<see cref="LogonInput"/>), który wybiera kafelek konta i wpisuje hasło jak przy klawiaturze.
+    /// Agent sprawdza hasło, w razie potrzeby wylogowuje obecnego użytkownika, a potem przekazuje konto i hasło
+    /// dostawcy poświadczeń Strażnika (<see cref="CredentialProviderSetup"/>), który loguje bez wpisywania.
+    /// Gdy dostawcy nie ma, zapasowo uruchamia pomocnika (<see cref="LogonInput"/>), który wpisuje hasło jak przy klawiaturze.
     /// Hasło nie jest nigdzie zapisywane – trafia do pomocnika przez potok i znika razem z nim.
     /// </summary>
     internal static class SessionCommands
@@ -69,7 +70,20 @@ namespace StraznikPracowni
                 return Fail("Ekran logowania nie pojawił się – spróbuj ponownie za chwilę.");
             Thread.Sleep(current != null ? 2500 : 500); // ekran logowania po wylogowaniu potrzebuje chwili
 
-            // 3) Wybranie konta i wpisanie hasła na ekranie logowania.
+            // 3a) Dostawca poświadczeń Strażnika: przekazuje konto i hasło prosto do Windows (nic nie jest wpisywane).
+            bool Logged() => string.Equals(AgentCommands.LoggedOnUser(), user, StringComparison.OrdinalIgnoreCase);
+            if (CredentialProviderSetup.SendLogon(user, password, TimeSpan.FromSeconds(10)))
+            {
+                if (WaitFor(Logged, TimeSpan.FromSeconds(20)))
+                {
+                    AgentLog.Write("Logowanie: zalogowano " + user + " (dostawca poświadczeń)");
+                    return Ok(new Dictionary<string, object> { ["action"] = current != null ? "logoff" : "logon", ["method"] = "provider" });
+                }
+                AgentLog.Write("Logowanie: dostawca przyjął dane, ale konto się nie zalogowało – próba wpisania na ekranie");
+            }
+            else AgentLog.Write("Logowanie: dostawca poświadczeń niedostępny – wpisywanie na ekranie");
+
+            // 3b) Zapas: wybranie konta i wpisanie hasła na ekranie logowania.
             string result = RunInputHelper(user, FullName(user), password, out string diagnostics);
             if (!result.StartsWith("OK"))
             {

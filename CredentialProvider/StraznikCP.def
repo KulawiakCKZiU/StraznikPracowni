@@ -1,0 +1,4 @@
+LIBRARY StraznikCP
+EXPORTS
+    DllCanUnloadNow PRIVATE
+    DllGetClassObject PRIVATE

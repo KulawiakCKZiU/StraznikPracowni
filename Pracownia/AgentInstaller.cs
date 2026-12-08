@@ -88,6 +88,7 @@ namespace StraznikPracowni
                 Sc($"delete {AgentService.Name}");
             }
             DeleteFirewallRules();
+            CredentialProviderSetup.Remove();
             LabKeys.RemoveAgentKeys();
             AgentLog.Write("Odinstalowanie agenta");
 

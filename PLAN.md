@@ -70,7 +70,12 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    ✅ Wersja 2.7.0: „Zaloguj…” – logowanie zaznaczonych komputerów na wybrane konto (hasło sprawdzane przed
    wylogowaniem). Od 2.7.1 bez restartu i bez zapisywania hasła: agent uruchamia na ekranie logowania pomocnika
    (/logon-input, konto systemowe, pulpit Winlogon), który wybiera kafelek konta i wpisuje hasło; agent czeka,
-   aż konto się zaloguje. Konto z PIN-em (Windows Hello) – błąd z wyjaśnieniem. „Zbierz prace…” – u ucznia okno wyboru JEDNEGO pliku (do 500 MB)
+   aż konto się zaloguje. Konto z PIN-em (Windows Hello) – błąd z wyjaśnieniem.
+   ✅ Wersja 2.8.0: własny dostawca poświadczeń (CredentialProvider\StraznikCP.dll, C++, build.cmd) wbudowany w exe.
+   Agent rejestruje go przy starcie (HKLM\...\Authentication\Credential Providers\{408FC9E9-281B-40A3-B097-F5927981BA91}),
+   usuwa przy odinstalowaniu. Bez zlecenia nie pokazuje kafelka; agent przekazuje konto i hasło potokiem
+   \.\pipe\StraznikPracowniLogon (tylko SYSTEM), dostawca zgłasza autologowanie i oddaje dane Windows.
+   Wpisywanie na ekranie (2.7.2) zostało jako zapas, gdy dostawca nie odpowie. „Zbierz prace…” – u ucznia okno wyboru JEDNEGO pliku (do 500 MB)
    z potwierdzeniem, plik trafia do folderu nauczyciela jako „KOMPUTER - konto - plik”. Menu PPM kafelka
    zawiera wszystkie akcje z paska; na pasku blokada/odblokowanie/otwieranie stron w menu „Strony WWW ▾”.
 5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali, tryby (Lekcja/Sprawdzian/Wolne), harmonogram.
