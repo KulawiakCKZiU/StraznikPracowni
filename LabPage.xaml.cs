@@ -88,7 +88,6 @@ namespace StraznikPracowni
             SelectionHint.Text = selected == 0 ? "Kliknij kafelki, aby zaznaczyć komputery."
                 : "Polecenie trafi tylko do zaznaczonych komputerów.";
             ActionButtons.IsEnabled = selected > 0;
-            FilesButton.IsEnabled = selected == 1 && _stations.First(s => s.IsSelected).IsOnline;
             SelectAllButton.Content = total > 0 && selected == total ? "Odznacz wszystkie" : "Zaznacz wszystkie";
             SelectAllButton.IsEnabled = total > 0;
         }

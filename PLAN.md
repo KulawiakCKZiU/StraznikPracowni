@@ -117,4 +117,9 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    w 1–2 haki LL blokują mysz i klawiaturę (zdarzenia wstrzyknięte przechodzą – sterowanie z konsoli działa).
    Okna co 1 s wracają na wierzch; strażnik co 2 s uruchamia pomocnika ponownie (np. po wylogowaniu). Blokada trwa
    do odblokowania albo restartu agenta; po prezentacji stanowisko wraca do poprzedniego stanu. Status: „screenLocked”.
+   ✅ 2.11.0 przetestowane („działa super”), commit 3676ddc; pasek „Prezentujesz…” jak w Teams.
+   🧪 2.11.1: kursor ucznia ukryty w czasie prezentacji i blokady (WM_SETCURSOR + przesunięcie kursora o piksel,
+   bo przy zablokowanej myszy Windows sam nie odświeża kształtu). Pasek akcji: „Pliki ▾” (Wyślij pliki… / Zbierz
+   prace…) zamiast dwóch przycisków; „Przeglądaj pliki” tylko w menu PPM kafelka. Menu PPM pogrupowane w podmenu:
+   Blokada ekranu ▸, WWW ▸, Pliki ▸ (wyślij / zbierz / przeglądaj), Zarządzaj ▸ (usuń z listy, odinstaluj agenta).
 5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali, tryby (Lekcja/Sprawdzian/Wolne), harmonogram.

@@ -1691,6 +1691,7 @@ static LRESULT CALLBACK ViewerProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         if (HandleMouse(h, msg, wp, lp)) return (msg >= WM_XBUTTONDOWN && msg <= WM_XBUTTONDBLCLK) ? TRUE : 0;
         break;
     case WM_SETCURSOR:
+        if (g_displayMode && !(GetWindowLongW(h, GWL_STYLE) & WS_CAPTION)) { SetCursor(nullptr); return TRUE; } // prezentacja: bez kursora ucznia
         if (g_control && LOWORD(lp) == HTCLIENT)
         {
             // Nad obrazem widać kursor ucznia (jest w obrazie) – własny chowamy.
@@ -2343,6 +2344,16 @@ static void ApplyDisplay()
     else ShowWindow(v, SW_HIDE);
     if (mode == 2 || mode == 3) SetForegroundWindow(v);
     SetInputBlocked(block && (mode == 1 || mode == 2));
+    if (mode == 1 || mode == 2)
+    {
+        // Kursor ucznia znika od razu: Windows pyta okno o kursor dopiero przy ruchu myszy (a mysz jest zablokowana),
+        // więc przesuwamy go o piksel i z powrotem.
+        POINT pt;
+        GetCursorPos(&pt);
+        SetCursorPos(pt.x + 1, pt.y);
+        SetCursorPos(pt.x, pt.y);
+        SetCursor(nullptr);
+    }
 }
 
 static void DisplayReader()

@@ -63,36 +63,40 @@
                       Visibility="{Binding KeyChangedVisibility}" />
             <MenuItem Header="Włącz (Wake-on-LAN)" Tag="{Binding}" Click="Wake_Click"
                       Visibility="{Binding WakeVisibility}" />
-            <MenuItem Header="Zablokuj strony WWW…" Tag="{Binding}" Click="BlockWeb_Click" />
-            <MenuItem Header="Odblokuj strony WWW" Tag="{Binding}" Click="UnblockWeb_Click" />
-            <MenuItem Header="Otwórz stronę WWW…" Tag="{Binding}" Click="OpenUrl_Click"
-                      Visibility="{Binding OnlineVisibility}" />
-            <MenuItem Header="Tapeta…" Tag="{Binding}" Click="Wallpaper_Click" />
-            <MenuItem Header="Zasilanie…" Tag="{Binding}" Click="Power_Click" />
-            <MenuItem Header="Zaloguj na konto…" Tag="{Binding}" Click="Logon_Click"
-                      Visibility="{Binding OnlineVisibility}" />
-            <Separator />
-            <MenuItem Header="Wyślij pliki…" Tag="{Binding}" Click="SendFiles_Click"
-                      Visibility="{Binding OnlineVisibility}" />
-            <MenuItem Header="Zbierz pracę…" Tag="{Binding}" Click="Collect_Click"
-                      Visibility="{Binding OnlineVisibility}" />
-            <MenuItem Header="Przeglądaj pliki…" Tag="{Binding}" Click="Files_Click"
-                      Visibility="{Binding OnlineVisibility}" />
-            <Separator />
             <MenuItem Header="Podgląd na żywo" Tag="{Binding}" Click="LiveView_Click"
                       Visibility="{Binding OnlineVisibility}" />
             <MenuItem Header="Steruj komputerem" Tag="{Binding}" Click="LiveControl_Click"
                       Visibility="{Binding OnlineVisibility}" />
             <MenuItem Header="Prezentacja…" Tag="{Binding}" Click="Present_Click"
                       Visibility="{Binding OnlineVisibility}" />
-            <MenuItem Header="Zablokuj ekran" Tag="{Binding}" Click="LockScreen_Click"
-                      Visibility="{Binding OnlineVisibility}" />
-            <MenuItem Header="Odblokuj ekran" Tag="{Binding}" Click="UnlockScreen_Click"
-                      Visibility="{Binding ScreenLockedVisibility}" />
+            <MenuItem Header="Blokada ekranu" Visibility="{Binding OnlineVisibility}">
+                <MenuItem Header="Zablokuj ekran" Tag="{Binding}" Click="LockScreen_Click" />
+                <MenuItem Header="Odblokuj ekran" Tag="{Binding}" Click="UnlockScreen_Click" />
+            </MenuItem>
             <Separator />
-            <MenuItem Header="Usuń z listy" Tag="{Binding}" Click="Remove_Click" />
-            <MenuItem Header="Odinstaluj agenta (zdejmuje blokady)" Tag="{Binding}" Click="UninstallAgent_Click"
+            <MenuItem Header="WWW">
+                <MenuItem Header="Zablokuj strony…" Tag="{Binding}" Click="BlockWeb_Click" />
+                <MenuItem Header="Odblokuj strony" Tag="{Binding}" Click="UnblockWeb_Click" />
+                <MenuItem Header="Otwórz stronę WWW…" Tag="{Binding}" Click="OpenUrl_Click"
+                          Visibility="{Binding OnlineVisibility}" />
+            </MenuItem>
+            <MenuItem Header="Pliki" Visibility="{Binding OnlineVisibility}">
+                <MenuItem Header="Wyślij pliki…" Tag="{Binding}" Click="SendFiles_Click" />
+                <MenuItem Header="Zbierz pracę…" Tag="{Binding}" Click="Collect_Click" />
+                <Separator />
+                <MenuItem Header="Przeglądaj pliki…" Tag="{Binding}" Click="Files_Click" />
+            </MenuItem>
+            <MenuItem Header="Tapeta…" Tag="{Binding}" Click="Wallpaper_Click" />
+            <Separator />
+            <MenuItem Header="Zasilanie…" Tag="{Binding}" Click="Power_Click" />
+            <MenuItem Header="Zaloguj na konto…" Tag="{Binding}" Click="Logon_Click"
                       Visibility="{Binding OnlineVisibility}" />
+            <Separator />
+            <MenuItem Header="Zarządzaj">
+                <MenuItem Header="Usuń z listy" Tag="{Binding}" Click="Remove_Click" />
+                <MenuItem Header="Odinstaluj agenta (zdejmuje blokady)" Tag="{Binding}" Click="UninstallAgent_Click"
+                          Visibility="{Binding OnlineVisibility}" />
+            </MenuItem>
         </ContextMenu>
 
         <!-- ===== Widok: duże kafelki ===== -->
@@ -466,24 +470,19 @@
                             <TextBlock Text="Zaloguj…" />
                         </StackPanel>
                     </Button>
-                    <Button Style="{StaticResource BarButton}" Click="SendFiles_Click"
-                            ToolTip="Wyślij pliki lub foldery z tego komputera na wszystkie zaznaczone komputery naraz">
+                    <Button Style="{StaticResource BarButton}" Click="DropMenu_Click"
+                            ToolTip="Wyślij pliki na zaznaczone komputery albo zbierz od uczniów prace">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE898;" Style="{StaticResource BarIcon}" />
-                            <TextBlock Text="Wyślij pliki…" />
+                            <TextBlock Text="&#xE8B7;" Style="{StaticResource BarIcon}" />
+                            <TextBlock Text="Pliki" />
+                            <TextBlock Text="&#xE70D;" Style="{StaticResource BarIcon}" FontSize="10" Margin="7,1,0,0" />
                         </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource BarButton}" Click="Collect_Click"
-                            ToolTip="Uczniowie wybierają plik z pracą, a on trafia do folderu na tym komputerze">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE896;" Style="{StaticResource BarIcon}" />
-                            <TextBlock Text="Zbierz prace…" />
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="FilesButton" Style="{StaticResource BarButton}" Click="Files_Click" Width="36" Padding="0"
-                            ToolTip="Przeglądaj pliki komputera (menedżer plików) – zaznacz jeden włączony komputer"
-                            ToolTipService.ShowOnDisabled="True">
-                        <TextBlock Text="&#xEC50;" Style="{StaticResource BarIcon}" Margin="0" />
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Wyślij pliki…" Click="SendFiles_Click" />
+                                <MenuItem Header="Zbierz prace…" Click="Collect_Click" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
                     </Button>
                 </WrapPanel>
             </StackPanel>
