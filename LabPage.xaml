@@ -79,9 +79,9 @@
             <MenuItem Header="Przeglądaj pliki…" Tag="{Binding}" Click="Files_Click"
                       Visibility="{Binding OnlineVisibility}" />
             <Separator />
-            <MenuItem Header="Podgląd na żywo (test)" Tag="{Binding}" Click="LiveView_Click"
+            <MenuItem Header="Podgląd na żywo" Tag="{Binding}" Click="LiveView_Click"
                       Visibility="{Binding OnlineVisibility}" />
-            <MenuItem Header="Steruj komputerem (test)" Tag="{Binding}" Click="LiveControl_Click"
+            <MenuItem Header="Steruj komputerem" Tag="{Binding}" Click="LiveControl_Click"
                       Visibility="{Binding OnlineVisibility}" />
             <Separator />
             <MenuItem Header="Usuń z listy" Tag="{Binding}" Click="Remove_Click" />
@@ -319,10 +319,17 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Button x:Name="ScanButton" Style="{StaticResource PrimaryButton}" Click="Scan_Click">
+            <Button x:Name="ScanButton" Style="{StaticResource PrimaryButton}" Click="Scan_Click"
+                    ToolTip="Odśwież listę komputerów" ToolTipService.ShowOnDisabled="True">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE72C;" Style="{StaticResource Icon}" FontSize="14" Foreground="White" />
-                    <TextBlock x:Name="ScanText" Text="Odśwież" Margin="9,0,0,0" />
+                    <!-- W trakcie odświeżania ikona się obraca (napis i szerokość przycisku się nie zmieniają) -->
+                    <TextBlock x:Name="ScanIcon" Text="&#xE72C;" Style="{StaticResource Icon}" FontSize="14" Foreground="White"
+                               RenderTransformOrigin="0.5,0.5">
+                        <TextBlock.RenderTransform>
+                            <RotateTransform x:Name="ScanIconRotation" />
+                        </TextBlock.RenderTransform>
+                    </TextBlock>
+                    <TextBlock Text="Odśwież" Margin="9,0,0,0" />
                 </StackPanel>
             </Button>
             <Button x:Name="SelectAllButton" Grid.Column="1" Style="{StaticResource GhostButton}" Margin="10,0,0,0"
@@ -389,12 +396,12 @@
                     <Run x:Name="SelectionText" FontWeight="SemiBold" FontSize="14" /><Run Text="   ·   " Foreground="{StaticResource TextMutedBrush}" /><Run x:Name="SelectionHint" Foreground="{StaticResource TextMutedBrush}" FontSize="13" Text="Kliknij kafelki, aby zaznaczyć komputery." />
                 </TextBlock>
                 <WrapPanel x:Name="ActionButtons" IsEnabled="False">
-                    <Button x:Name="WebButton" Style="{StaticResource BarPrimaryButton}" Click="WebMenu_Click"
+                    <Button x:Name="WebButton" Style="{StaticResource BarButton}" Click="WebMenu_Click"
                             ToolTip="Blokada stron i otwieranie strony na zaznaczonych komputerach">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE774;" Style="{StaticResource BarIcon}" Foreground="White" />
-                            <TextBlock Text="Strony WWW" />
-                            <TextBlock Text="&#xE70D;" Style="{StaticResource BarIcon}" Foreground="White" FontSize="10" Margin="7,1,0,0" />
+                            <TextBlock Text="&#xE774;" Style="{StaticResource BarIcon}" />
+                            <TextBlock Text="WWW" />
+                            <TextBlock Text="&#xE70D;" Style="{StaticResource BarIcon}" FontSize="10" Margin="7,1,0,0" />
                         </StackPanel>
                         <Button.ContextMenu>
                             <ContextMenu>

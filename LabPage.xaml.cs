@@ -7,6 +7,8 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace StraznikPracowni
@@ -128,12 +130,33 @@ namespace StraznikPracowni
             await ScanAsync();
         }
 
+        /// <summary>
+        /// Odświeżanie: przycisk nie przyjmuje kliknięć, a ikona się obraca. Nie wyszarzamy go i nie zmieniamy napisu,
+        /// żeby co kilkadziesiąt sekund (automatyczne odświeżanie) nic nie „skakało”.
+        /// </summary>
+        private void SetScanning(bool on)
+        {
+            ScanButton.IsHitTestVisible = !on;
+            if (on)
+            {
+                var spin = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever };
+                ScanIconRotation.BeginAnimation(RotateTransform.AngleProperty, spin);
+            }
+            else
+            {
+                // Dokręcamy do pełnego obrotu, żeby ikona nie zatrzymała się krzywo.
+                double angle = ScanIconRotation.Angle % 360;
+                var finish = new DoubleAnimation(angle, 360, TimeSpan.FromSeconds(0.9 * (360 - angle) / 360));
+                finish.Completed += (s, e) => { if (!_scanning) { ScanIconRotation.BeginAnimation(RotateTransform.AngleProperty, null); ScanIconRotation.Angle = 0; } };
+                ScanIconRotation.BeginAnimation(RotateTransform.AngleProperty, finish);
+            }
+        }
+
         private async Task ScanAsync()
         {
             if (_scanning) return;
             _scanning = true;
-            ScanButton.IsEnabled = false;
-            ScanText.Text = "Odświeżam…";
+            SetScanning(true);
             try
             {
                 var found = await Task.Run(() => LabClient.Discover());
@@ -144,7 +167,8 @@ namespace StraznikPracowni
                     if (st == null) AddStation(st = new Station { Name = pair.Key });
                     st.Address = pair.Value.ToString();
                 }
-                ScanInfo.Text = $"Ostatnie odświeżenie: {DateTime.Now:HH:mm}  ·  odpowiedziało: {found.Count}";
+                ScanInfo.Text = "";
+                ScanButton.ToolTip = $"Odśwież listę komputerów{Environment.NewLine}Ostatnie odświeżenie: {DateTime.Now:HH:mm}  ·  odpowiedziało: {found.Count}";
                 LabStore.Save(_stations);
                 UpdateCounts();
             }
@@ -155,8 +179,7 @@ namespace StraznikPracowni
             finally
             {
                 _scanning = false;
-                ScanButton.IsEnabled = true;
-                ScanText.Text = "Odśwież";
+                SetScanning(false);
             }
             await PollAsync(scanIfDue: false);
         }
