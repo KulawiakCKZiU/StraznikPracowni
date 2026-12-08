@@ -48,6 +48,8 @@
                     <StackPanel x:Name="NavItems">
                     <RadioButton x:Name="NavDashboard" Style="{StaticResource NavItem}" Tag="&#xE80F;" Content="Pulpit"
                                  GroupName="Nav" IsChecked="True" Checked="Nav_Checked" />
+                    <RadioButton x:Name="NavLab" Style="{StaticResource NavItem}" Tag="&#xE7F8;" Content="Pracownia"
+                                 GroupName="Nav" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavWeb" Style="{StaticResource NavItem}" Tag="&#xE774;" Content="WWW"
                                  GroupName="Nav" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavPersonalization" Style="{StaticResource NavItem}" Tag="&#xE790;" Content="Personalizacja"

@@ -26,17 +26,51 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
 | `/uninstall` | usuwa agenta, regułę zapory i zdejmuje wszystkie blokady |
 | `/service` | agent – usługa Windows (konto systemowe, start z komputerem) |
 
-## Bezpieczeństwo
-- Konsola przy pierwszym uruchomieniu tworzy parę kluczy (ECDSA P-256); klucz prywatny zaszyfrowany (DPAPI) na koncie nauczyciela.
-- Klucz publiczny trafia na pendrive razem z `.exe`; `/install` zapisuje go na stanowisku.
-- Każde polecenie: agent wysyła losowe „wyzwanie”, konsola je podpisuje → polecenia nie da się podrobić ani powtórzyć; działa niezależnie od zegarów.
-- Zapora: port agenta dostępny wyłącznie z sieci lokalnej. Profil sieci zostaje „Publiczna”.
+## Bezpieczeństwo (zrobione w etapie 1)
+- Połączenie TCP 47810 szyfrowane **TLS 1.2**, obie strony pokazują certyfikat (RSA 2048, własny podpis).
+- Konsola przy pierwszym użyciu tworzy swój certyfikat; klucz prywatny zaszyfrowany DPAPI na koncie nauczyciela
+  (`%APPDATA%\StraznikPracowni\konsola.key`). Publiczna część (`nauczyciel.cer`) trafia do instalatora agenta.
+- Agent przy instalacji zapisuje odcisk SHA-256 klucza konsoli w HKLM (`SOFTWARE\StraznikPracowni\Agent`)
+  i tworzy własny certyfikat w magazynie komputera. Polecenie od konsoli o innym kluczu → odpowiedź „brak dostępu”,
+  nic nie jest wykonywane. TLS sprawdza, że konsola ma klucz prywatny, i chroni przed powtórzeniem.
+- Konsola zapamiętuje klucz każdego agenta przy pierwszym połączeniu; zmiana → stan „Zmieniony klucz”
+  i „Zaufaj ponownie” w menu kafelka.
+- Zapora: TCP 47810 i UDP 47811 (wyszukiwanie) tylko z sieci lokalnej i tylko dla programu agenta.
+- Instalacja bez pendrive'a: konsola udostępnia stronę http://<nauczyciel>:47812/ (HttpListener, reguła zapory tylko
+  na czas udostępniania, tylko sieć lokalna). Plik do pobrania = program + dopisany na końcu certyfikat konsoli
+  (AgentPackage); po uruchomieniu bez parametrów pokazuje okno instalacji agenta (AgentSetupWindow).
+- Odinstalowanie (lokalne albo zdalne z menu kafelka) zdejmuje wszystkie blokady Strażnika.
+- Tapeta zdalnie: agent (SYSTEM) odświeża pulpit zalogowanego ucznia procesem PowerShell na jego koncie (UserSession).
+- Dziennik agenta: `C:\ProgramData\StraznikPracowni\agent.log`.
 
 ## Etapy
-1. **Agent + konsola + blokady** – instalacja/odinstalowanie, parowanie kluczem, wykrywanie komputerów
+1. ✅ **Agent + konsola + blokady** (wersja 2.1.0) – instalacja/odinstalowanie, parowanie kluczem, wykrywanie komputerów
    w sieci (po nazwie, nie IP), tabela stanu (online, zalogowany użytkownik, blokady), blokada stron
    i tapety dla całej sali / zaznaczonych.
-2. **Stan docelowy sali** – komputer włączony później sam dostaje aktualne blokady; aktualizacja
+2. ✅ **Stan docelowy sali** (wersja 2.2.0: polecenie do wyłączonego komputera czeka w kolejce i wykonuje się po jego włączeniu; konsola sama aktualizuje agentów ze starszą kompilacją – znacznik build w InformationalVersion, op agent.update → aktualizacja.exe /apply-update) – komputer włączony później sam dostaje aktualne blokady; aktualizacja
    agentów z konsoli.
-3. **Pliki** – przeglądanie folderów na stanowiskach, pobieranie prac uczniów, rozdawanie plików.
-4. **Dalej** – tryby (Lekcja/Sprawdzian/Wolne), harmonogram, kolejne pomysły.
+3. ✅ **Pliki** (wersja 2.3.0) – okno „Pliki” (kafelek → „Przeglądaj pliki…” albo przycisk „Pliki…” przy jednym
+   zaznaczonym komputerze): dwa panele (komputer nauczyciela ↔ ucznia), kopiowanie plików i folderów w obie strony
+   kawałkami po 4 MB z paskiem postępu i przerwaniem, pytanie „Zastąp / Pomiń istniejące”, nowy folder, zmiana nazwy,
+   usuwanie (bez Kosza). Polecenia agenta fs.places/list/read/write/mkdir/rename/delete; agent nie pozwala usunąć ani
+   przemianować katalogu głównego dysku, Windows, Program Files i C:\Users.
+4. ✅ **Zasilanie** (wersja 2.4.0) – przycisk „Zasilanie…” (i „Włącz (Wake-on-LAN)” w menu kafelka): włączanie
+   magicznym pakietem (MAC zapamiętany w pracownia.json z raportu agenta; broadcast na porty 9 i 7), wyłączenie /
+   restart (shutdown.exe z odliczaniem i komunikatem dla ucznia), wylogowanie (komunikat WTSSendMessage + WTSLogoffSession),
+   anulowanie zaplanowanego. Agent ~45 s po starcie i przed wyłączeniem przygotowuje Windows do WoL: wyłącza szybkie
+   uruchamianie (HiberbootEnabled=0) i włącza „Wake on Magic Packet” na fizycznych kartach sieciowych. BIOS/UEFI – ręcznie.
+   ✅ Wersja 2.5.0: „Otwórz stronę WWW…” (op web.open – rundll32 url.dll,FileProtocolHandler w sesji ucznia, tylko http/https),
+   widok komputerów: duże kafelki / małe kafelki / lista (zapamiętany w pracownia.json), dwuwierszowy pasek akcji.
+   ✅ Wersja 2.6.0: „Wyślij pliki…” – pliki/foldery z komputera nauczyciela na wszystkie zaznaczone komputery naraz
+   (Pulpit / Dokumenty zalogowanego ucznia, Pulpit wspólny, własna ścieżka; opcjonalny podfolder; po 4 komputery
+   równolegle; postęp dla każdego komputera). Skrypt wyłączania SAC: gdy Windows odmawia zmiany w rejestrze,
+   otwiera oficjalny przełącznik w Zabezpieczeniach Windows.
+   Później: skrypt wyłączania SAC usunięty (Defender oznaczał go jako zagrożenie) – zostały instrukcje dla
+   oficjalnego przełącznika w Zabezpieczeniach Windows.
+   ✅ Wersja 2.7.0: „Zaloguj…” – logowanie zaznaczonych komputerów na wybrane konto (hasło sprawdzane przed
+   wylogowaniem). Od 2.7.1 bez restartu i bez zapisywania hasła: agent uruchamia na ekranie logowania pomocnika
+   (/logon-input, konto systemowe, pulpit Winlogon), który wybiera kafelek konta i wpisuje hasło; agent czeka,
+   aż konto się zaloguje. Konto z PIN-em (Windows Hello) – błąd z wyjaśnieniem. „Zbierz prace…” – u ucznia okno wyboru JEDNEGO pliku (do 500 MB)
+   z potwierdzeniem, plik trafia do folderu nauczyciela jako „KOMPUTER - konto - plik”. Menu PPM kafelka
+   zawiera wszystkie akcje z paska; na pasku blokada/odblokowanie/otwieranie stron w menu „Strony WWW ▾”.
+5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali, tryby (Lekcja/Sprawdzian/Wolne), harmonogram.

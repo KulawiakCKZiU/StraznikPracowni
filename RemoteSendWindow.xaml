@@ -1,0 +1,135 @@
+<Window x:Class="StraznikPracowni.RemoteSendWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindowStyle}"
+        Title="Wyślij pliki" Width="640" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Window.Resources>
+        <Style x:Key="SmallGhost" TargetType="Button" BasedOn="{StaticResource GhostButton}">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style x:Key="DestSegment" TargetType="RadioButton" BasedOn="{StaticResource Segment}">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="GroupName" Value="Dest" />
+        </Style>
+    </Window.Resources>
+
+    <StackPanel Margin="32,30,32,28">
+        <StackPanel Orientation="Horizontal">
+            <Border Style="{StaticResource IconTile}" Background="{StaticResource PrimaryGradient}">
+                <TextBlock Text="&#xE898;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+            </Border>
+            <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Wyślij pliki" Style="{StaticResource H2}" FontSize="21" />
+                <TextBlock x:Name="HeaderCaption" Style="{StaticResource Caption}" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Ustawienia (chowane po rozpoczęciu wysyłania) -->
+        <StackPanel x:Name="SetupPanel">
+            <TextBlock Text="Co wysłać" Style="{StaticResource Caption}" Margin="0,22,0,8" />
+            <Border x:Name="DropZone" Background="#14FFFFFF" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                    CornerRadius="12" Padding="12,10" AllowDrop="True" Drop="DropZone_Drop" DragOver="DropZone_DragOver">
+                <StackPanel>
+                    <ItemsControl x:Name="ItemsList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="28" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="14" Foreground="#FFC857" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding Path}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding SizeText}" Style="{StaticResource Caption}" VerticalAlignment="Center"
+                                               Margin="10,0" />
+                                    <Button Grid.Column="3" Content="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10"
+                                            Width="26" Height="26" Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                            Foreground="{StaticResource TextMutedBrush}" ToolTip="Usuń z listy" Tag="{Binding}"
+                                            Click="RemoveItem_Click" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="EmptyHint" Style="{StaticResource Caption}" TextAlignment="Center" Margin="0,6"
+                               Text="Przeciągnij tutaj pliki lub foldery z Eksploratora albo użyj przycisków poniżej." TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
+                        <Button Style="{StaticResource SmallGhost}" Click="AddFiles_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8A5;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,8,0" />
+                                <TextBlock Text="Dodaj pliki…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource SmallGhost}" Margin="8,0,0,0" Click="AddFolder_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8B7;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,8,0" />
+                                <TextBlock Text="Dodaj folder…" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="Dokąd (na każdym komputerze)" Style="{StaticResource Caption}" Margin="0,18,0,8" />
+            <Border Background="#14FFFFFF" CornerRadius="12" Padding="4" HorizontalAlignment="Left">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="DestDesktop" Style="{StaticResource DestSegment}" Content="Pulpit ucznia" IsChecked="True"
+                                 Checked="Dest_Checked" />
+                    <RadioButton x:Name="DestDocuments" Style="{StaticResource DestSegment}" Content="Dokumenty ucznia" Checked="Dest_Checked" />
+                    <RadioButton x:Name="DestPublic" Style="{StaticResource DestSegment}" Content="Pulpit wspólny" Checked="Dest_Checked"
+                                 ToolTip="C:\Users\Public\Desktop – widoczny na każdym koncie, także gdy nikt nie jest zalogowany" />
+                    <RadioButton x:Name="DestCustom" Style="{StaticResource DestSegment}" Content="Inny folder" Checked="Dest_Checked" />
+                </StackPanel>
+            </Border>
+            <TextBox x:Name="CustomPath" Style="{StaticResource Input}" Margin="0,10,0,0" Visibility="Collapsed"
+                     ToolTip="Pełna ścieżka na komputerach uczniów, np. C:\Materiały" />
+            <TextBlock x:Name="DestHint" Style="{StaticResource Caption}" Margin="2,8,0,0" TextWrapping="Wrap" />
+
+            <TextBlock Text="Do podfolderu (opcjonalnie, zostanie utworzony)" Style="{StaticResource Caption}" Margin="0,14,0,8" />
+            <TextBox x:Name="SubfolderBox" Style="{StaticResource Input}" />
+
+            <CheckBox x:Name="OverwriteSwitch" Style="{StaticResource Switch}" IsChecked="True" Margin="0,16,0,0"
+                      Content="Zastąp pliki o tych samych nazwach" />
+            <TextBlock x:Name="ErrorText" Foreground="#FF7AAE" Margin="2,12,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+        </StackPanel>
+
+        <!-- Postęp: jeden wiersz na komputer -->
+        <StackPanel x:Name="ProgressPanel" Visibility="Collapsed" Margin="0,22,0,0">
+            <TextBlock x:Name="ProgressSummary" FontWeight="SemiBold" Margin="0,0,0,10" TextWrapping="Wrap" />
+            <ScrollViewer MaxHeight="380" VerticalScrollBarVisibility="Auto">
+                <ItemsControl x:Name="RowsList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="#14FFFFFF" CornerRadius="10" Padding="12,8" Margin="0,0,0,6">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding Status}" Foreground="{Binding StatusBrush}" FontSize="12.5"
+                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Details}" />
+                                        <ProgressBar Style="{StaticResource Meter}" Height="5" Margin="0,5,0,0" Maximum="1"
+                                                     Value="{Binding Progress, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+            <Button x:Name="CloseButton" Content="Anuluj" Style="{StaticResource GhostButton}" MinWidth="110" Click="Close_Click" />
+            <Button x:Name="SendButton" Style="{StaticResource PrimaryButton}" MinWidth="170" Margin="10,0,0,0" Click="Send_Click" />
+        </StackPanel>
+    </StackPanel>
+</Window>

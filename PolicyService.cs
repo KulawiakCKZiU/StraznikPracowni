@@ -232,7 +232,7 @@ namespace StraznikPracowni
         private static string CreateColorWallpaperFile(string hex)
         {
             Directory.CreateDirectory(WallpaperFolder);
-            string path = Path.Combine(WallpaperFolder, "tapeta_" + hex.TrimStart('#').ToLowerInvariant() + ".png");
+            string path = WallpaperImagePath(hex);
             using (var bmp = new Bitmap(1920, 1080))
             using (var g = Graphics.FromImage(bmp))
             {
@@ -241,6 +241,12 @@ namespace StraznikPracowni
             }
             return path;
         }
+
+        /// <summary>Plik obrazu, który odpowiada wyborowi tapety („#RRGGBB” → wygenerowany PNG, inaczej sama ścieżka).</summary>
+        public static string WallpaperImagePath(string choice) =>
+            choice == null ? null
+            : choice.StartsWith("#") ? Path.Combine(WallpaperFolder, "tapeta_" + choice.TrimStart('#').ToLowerInvariant() + ".png")
+            : choice;
 
         /// <summary>Tapety systemowe Windows (i producenta komputera) z folderu C:\Windows\Web\Wallpaper.</summary>
         public static List<string> GetSystemWallpapers()

@@ -1,0 +1,439 @@
+<UserControl x:Class="StraznikPracowni.LabPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <!-- Kafelek stanowiska: kliknięcie zaznacza/odznacza (ramka w gradiencie + znaczek). -->
+        <Style x:Key="StationTile" TargetType="CheckBox">
+            <Setter Property="Width" Value="268" />
+            <Setter Property="Margin" Value="0,0,14,14" />
+            <Setter Property="Padding" Value="18,16" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="600" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Grid>
+                            <Border x:Name="Bd" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="18" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter />
+                            </Border>
+                            <Border x:Name="Ring" CornerRadius="18" BorderThickness="2" BorderBrush="{StaticResource PrimaryGradient}"
+                                    Visibility="Collapsed" IsHitTestVisible="False" />
+                            <Border x:Name="Check" Width="24" Height="24" CornerRadius="12" Background="{StaticResource PrimaryGradient}"
+                                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-7,-7,0" Visibility="Collapsed">
+                                <TextBlock Text="&#xE73E;" Style="{StaticResource Icon}" FontSize="11" Foreground="White" />
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#CC2A2660" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Bd" Property="Background" Value="#D9262264" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="StationTileSmall" TargetType="CheckBox" BasedOn="{StaticResource StationTile}">
+            <Setter Property="Width" Value="196" />
+            <Setter Property="Padding" Value="14,12" />
+            <Setter Property="Margin" Value="0,0,10,10" />
+        </Style>
+        <Style x:Key="StationRow" TargetType="CheckBox" BasedOn="{StaticResource StationTile}">
+            <Setter Property="Width" Value="Auto" />
+            <Setter Property="Padding" Value="16,9" />
+            <Setter Property="Margin" Value="0,0,14,6" />
+        </Style>
+
+        <Style x:Key="TilePill" TargetType="Border">
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+        </Style>
+
+        <!-- Menu kafelka (wspólne dla wszystkich widoków) -->
+        <ContextMenu x:Key="StationMenu" x:Shared="False">
+            <MenuItem Header="Zaufaj ponownie (nowy klucz agenta)" Tag="{Binding}" Click="TrustAgain_Click"
+                      Visibility="{Binding KeyChangedVisibility}" />
+            <MenuItem Header="Włącz (Wake-on-LAN)" Tag="{Binding}" Click="Wake_Click"
+                      Visibility="{Binding WakeVisibility}" />
+            <MenuItem Header="Zablokuj strony WWW…" Tag="{Binding}" Click="BlockWeb_Click" />
+            <MenuItem Header="Odblokuj strony WWW" Tag="{Binding}" Click="UnblockWeb_Click" />
+            <MenuItem Header="Otwórz stronę WWW…" Tag="{Binding}" Click="OpenUrl_Click"
+                      Visibility="{Binding OnlineVisibility}" />
+            <MenuItem Header="Tapeta…" Tag="{Binding}" Click="Wallpaper_Click" />
+            <MenuItem Header="Zasilanie…" Tag="{Binding}" Click="Power_Click" />
+            <MenuItem Header="Zaloguj na konto…" Tag="{Binding}" Click="Logon_Click"
+                      Visibility="{Binding OnlineVisibility}" />
+            <Separator />
+            <MenuItem Header="Wyślij pliki…" Tag="{Binding}" Click="SendFiles_Click"
+                      Visibility="{Binding OnlineVisibility}" />
+            <MenuItem Header="Zbierz pracę…" Tag="{Binding}" Click="Collect_Click"
+                      Visibility="{Binding OnlineVisibility}" />
+            <MenuItem Header="Przeglądaj pliki…" Tag="{Binding}" Click="Files_Click"
+                      Visibility="{Binding OnlineVisibility}" />
+            <Separator />
+            <MenuItem Header="Usuń z listy" Tag="{Binding}" Click="Remove_Click" />
+            <MenuItem Header="Odinstaluj agenta (zdejmuje blokady)" Tag="{Binding}" Click="UninstallAgent_Click"
+                      Visibility="{Binding OnlineVisibility}" />
+        </ContextMenu>
+
+        <!-- ===== Widok: duże kafelki ===== -->
+        <DataTemplate x:Key="StationTemplate">
+            <CheckBox Style="{StaticResource StationTile}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                      Opacity="{Binding TileOpacity}" ToolTip="{Binding Tooltip}" ContextMenu="{StaticResource StationMenu}">
+                <StackPanel>
+                    <!-- Nazwa + stan -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="38" Height="38" CornerRadius="11" Background="{StaticResource PrimaryGradient}">
+                            <TextBlock Text="&#xE7F8;" Style="{StaticResource Icon}" FontSize="17" Foreground="White" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="15.5" TextTrimming="CharacterEllipsis" />
+                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                <Ellipse Width="8" Height="8" Fill="{Binding StatusBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" FontSize="12.5"
+                                           FontWeight="SemiBold" Margin="6,0,0,0" />
+                                <TextBlock Text="{Binding AddressText}" Style="{StaticResource Caption}" FontSize="12.5" Margin="10,0,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Zalogowany użytkownik / ostatnio widziany / błąd -->
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding UserGlyph}" Style="{StaticResource Icon}" FontSize="13"
+                                   Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding UserText}" Foreground="{Binding UserBrush}" FontStyle="{Binding UserStyle}"
+                                   FontSize="13" Margin="9,0,0,0" TextWrapping="Wrap" MaxHeight="36" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+
+                    <!-- Polecenia czekające na włączenie komputera / potrzebna ręczna aktualizacja -->
+                    <Border Style="{StaticResource TilePill}" Background="#33FFB547" HorizontalAlignment="Left" Margin="0,10,0,0"
+                            Visibility="{Binding PendingVisibility}">
+                        <TextBlock Text="{Binding PendingText}" Foreground="{StaticResource OrangeBrush}" FontSize="12" FontWeight="SemiBold"
+                                   TextWrapping="Wrap" />
+                    </Border>
+
+                    <!-- Blokady -->
+                    <WrapPanel Margin="0,12,0,0" Visibility="{Binding OnlineVisibility}">
+                        <Border Style="{StaticResource TilePill}" Background="{Binding WebBg}">
+                            <TextBlock Text="{Binding WebText}" Foreground="{Binding WebFg}" FontSize="12" FontWeight="SemiBold" />
+                        </Border>
+                        <Border Style="{StaticResource TilePill}" Background="{Binding WallBg}">
+                            <TextBlock Text="{Binding WallText}" Foreground="{Binding WallFg}" FontSize="12" FontWeight="SemiBold" />
+                        </Border>
+                    </WrapPanel>
+
+                    <TextBlock Text="{Binding DetailsText}" Style="{StaticResource Caption}" FontSize="12" Margin="0,4,0,0"
+                               Visibility="{Binding OnlineVisibility}" />
+                </StackPanel>
+            </CheckBox>
+        </DataTemplate>
+
+        <!-- ===== Widok: małe kafelki ===== -->
+        <DataTemplate x:Key="StationTemplateSmall">
+            <CheckBox Style="{StaticResource StationTileSmall}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                      Opacity="{Binding TileOpacity}" ToolTip="{Binding Tooltip}" ContextMenu="{StaticResource StationMenu}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="30" Height="30" CornerRadius="9" Background="{StaticResource PrimaryGradient}">
+                            <TextBlock Text="&#xE7F8;" Style="{StaticResource Icon}" FontSize="13" Foreground="White" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
+                            <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                                <Ellipse Width="7" Height="7" Fill="{Binding StatusBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" FontSize="12"
+                                           FontWeight="SemiBold" Margin="5,0,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="{Binding UserText}" Foreground="{Binding UserBrush}" FontStyle="{Binding UserStyle}"
+                               FontSize="12.5" Margin="0,9,0,0" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding PendingText}" Foreground="{StaticResource OrangeBrush}" FontSize="11.5" FontWeight="SemiBold"
+                               Margin="0,4,0,0" TextTrimming="CharacterEllipsis" Visibility="{Binding PendingVisibility}" />
+                </StackPanel>
+            </CheckBox>
+        </DataTemplate>
+
+        <!-- ===== Widok: lista ===== -->
+        <DataTemplate x:Key="StationRowTemplate">
+            <CheckBox Style="{StaticResource StationRow}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                      Opacity="{Binding TileOpacity}" ToolTip="{Binding Tooltip}" ContextMenu="{StaticResource StationMenu}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="155" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="28" Height="28" CornerRadius="8" Background="{StaticResource PrimaryGradient}">
+                        <TextBlock Text="&#xE7F8;" Style="{StaticResource Icon}" FontSize="12" Foreground="White" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding AddressText}" Style="{StaticResource Caption}" FontSize="11.5" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse Width="7" Height="7" Fill="{Binding StatusBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" FontSize="12.5"
+                                   FontWeight="SemiBold" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="3" Text="{Binding UserText}" Foreground="{Binding UserBrush}" FontStyle="{Binding UserStyle}"
+                               FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Style="{StaticResource TilePill}" Background="#33FFB547" Margin="0,0,6,0"
+                                Visibility="{Binding PendingVisibility}" ToolTip="{Binding PendingText}">
+                            <TextBlock Text="&#xE823;" Style="{StaticResource Icon}" Foreground="{StaticResource OrangeBrush}" FontSize="12" />
+                        </Border>
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding OnlineVisibility}">
+                            <Border Style="{StaticResource TilePill}" Background="{Binding WebBg}" Margin="0,0,6,0">
+                                <TextBlock Text="{Binding WebText}" Foreground="{Binding WebFg}" FontSize="11.5" FontWeight="SemiBold" />
+                            </Border>
+                            <Border Style="{StaticResource TilePill}" Background="{Binding WallBg}" Margin="0">
+                                <TextBlock Text="{Binding WallText}" Foreground="{Binding WallFg}" FontSize="11.5" FontWeight="SemiBold" />
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </CheckBox>
+        </DataTemplate>
+
+        <ItemsPanelTemplate x:Key="WrapItems">
+            <WrapPanel />
+        </ItemsPanelTemplate>
+        <ItemsPanelTemplate x:Key="ListItems">
+            <StackPanel />
+        </ItemsPanelTemplate>
+
+        <!-- Przełącznik widoku (ikony) -->
+        <Style x:Key="ViewToggle" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="GroupName" Value="LabView" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="9">
+                            <TextBlock Text="{TemplateBinding Content}" Style="{StaticResource Icon}" FontSize="14"
+                                       Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource PrimaryGradient}" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Mniejsze przyciski paska akcji -->
+        <Style x:Key="BarButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Margin" Value="0,8,6,0" />
+        </Style>
+        <Style x:Key="BarPrimaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Margin" Value="0,8,6,0" />
+        </Style>
+        <Style x:Key="BarIcon" TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="36,18,36,26">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="Pracownia" Style="{StaticResource H1}" />
+                <TextBlock Style="{StaticResource Caption}" FontSize="14" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Text="Komputery uczniów z zainstalowanym agentem – stan i zdalne blokady z tego komputera." />
+                <TextBlock x:Name="CountText" Style="{StaticResource Caption}" Margin="0,6,0,0" Foreground="{StaticResource CyanBrush}" />
+            </StackPanel>
+            <Button Grid.Column="1" Style="{StaticResource GhostButton}" VerticalAlignment="Top" Click="Installer_Click"
+                    ToolTip="Link do pobrania agenta w sieci szkolnej albo folder na pendrive">
+                <StackPanel Orientation="Horizontal">
+                    <Grid>
+                        <TextBlock Text="&#xE896;" Style="{StaticResource Icon}" FontSize="14" />
+                        <Ellipse x:Name="InstallerDot" Width="8" Height="8" Fill="{StaticResource GreenBrush}"
+                                 HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-4,0" Visibility="Collapsed" />
+                    </Grid>
+                    <TextBlock x:Name="InstallerText" Text="Instalator agenta" Margin="9,0,0,0" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <!-- Pasek narzędzi -->
+        <Grid Grid.Row="1" Margin="0,20,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="ScanButton" Style="{StaticResource PrimaryButton}" Click="Scan_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE72C;" Style="{StaticResource Icon}" FontSize="14" Foreground="White" />
+                    <TextBlock x:Name="ScanText" Text="Odśwież" Margin="9,0,0,0" />
+                </StackPanel>
+            </Button>
+            <Button x:Name="SelectAllButton" Grid.Column="1" Style="{StaticResource GhostButton}" Margin="10,0,0,0"
+                    Content="Zaznacz wszystkie" Click="SelectAll_Click" />
+            <TextBlock x:Name="ScanInfo" Grid.Column="2" Style="{StaticResource Caption}" VerticalAlignment="Center"
+                       HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Margin="12,0,16,0" />
+            <Border Grid.Column="4" Background="#14FFFFFF" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                    CornerRadius="12" Padding="3" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="ViewLarge" Style="{StaticResource ViewToggle}" Content="&#xE80A;" Tag="large"
+                                 ToolTip="Duże kafelki" Checked="View_Checked" />
+                    <RadioButton x:Name="ViewSmall" Style="{StaticResource ViewToggle}" Content="&#xF0E2;" Tag="small"
+                                 ToolTip="Małe kafelki" Checked="View_Checked" />
+                    <RadioButton x:Name="ViewList" Style="{StaticResource ViewToggle}" Content="&#xEA37;" Tag="list"
+                                 ToolTip="Lista" Checked="View_Checked" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Kafelki stanowisk -->
+        <ScrollViewer x:Name="TilesScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-14,0">
+            <ItemsControl x:Name="Tiles" ItemTemplate="{StaticResource StationTemplate}" ItemsPanel="{StaticResource WrapItems}"
+                          Padding="0,7,0,0" />
+        </ScrollViewer>
+
+        <!-- Brak komputerów: jak zacząć -->
+        <Border x:Name="EmptyState" Grid.Row="2" Style="{StaticResource Card}" Padding="30,28" VerticalAlignment="Top" Visibility="Collapsed">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Border Style="{StaticResource IconTile}" Background="{StaticResource CyanGradient}">
+                        <TextBlock Text="&#xE7F8;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+                    </Border>
+                    <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Nie ma jeszcze komputerów z agentem" Style="{StaticResource H2}" />
+                        <TextBlock Text="Agent to mała usługa na komputerze ucznia, która wykonuje polecenia tylko z tego komputera."
+                                   Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Margin="4,22,0,0">
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,10">
+                        <Run Text="1." FontWeight="Bold" Foreground="{StaticResource CyanBrush}" /><Run Text="   Kliknij „Instalator agenta” i włącz link w sieci szkolnej (albo utwórz folder na pendrive)." />
+                    </TextBlock>
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,10">
+                        <Run Text="2." FontWeight="Bold" Foreground="{StaticResource CyanBrush}" /><Run Text="   Na każdym komputerze ucznia otwórz link, pobierz i uruchom agenta (pyta o hasło administratora)." />
+                    </TextBlock>
+                    <TextBlock TextWrapping="Wrap">
+                        <Run Text="3." FontWeight="Bold" Foreground="{StaticResource CyanBrush}" /><Run Text="   Wróć tutaj i kliknij „Odśwież”." />
+                    </TextBlock>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Akcje dla zaznaczonych: opis u góry, przyciski pod spodem (zawijają się w wąskim oknie) -->
+        <Border Grid.Row="3" Style="{StaticResource Card}" Padding="20,12,20,14" Margin="0,6,0,0">
+            <StackPanel>
+                <TextBlock TextTrimming="CharacterEllipsis">
+                    <Run x:Name="SelectionText" FontWeight="SemiBold" FontSize="14" /><Run Text="   ·   " Foreground="{StaticResource TextMutedBrush}" /><Run x:Name="SelectionHint" Foreground="{StaticResource TextMutedBrush}" FontSize="13" Text="Kliknij kafelki, aby zaznaczyć komputery." />
+                </TextBlock>
+                <WrapPanel x:Name="ActionButtons" IsEnabled="False">
+                    <Button x:Name="WebButton" Style="{StaticResource BarPrimaryButton}" Click="WebMenu_Click"
+                            ToolTip="Blokada stron i otwieranie strony na zaznaczonych komputerach">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE774;" Style="{StaticResource BarIcon}" Foreground="White" />
+                            <TextBlock Text="Strony WWW" />
+                            <TextBlock Text="&#xE70D;" Style="{StaticResource BarIcon}" Foreground="White" FontSize="10" Margin="7,1,0,0" />
+                        </StackPanel>
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Zablokuj strony…" Click="BlockWeb_Click" />
+                                <MenuItem Header="Odblokuj strony" Click="UnblockWeb_Click" />
+                                <Separator />
+                                <MenuItem Header="Otwórz stronę WWW…" Click="OpenUrl_Click" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Button Style="{StaticResource BarButton}" Click="Wallpaper_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE771;" Style="{StaticResource BarIcon}" />
+                            <TextBlock Text="Tapeta…" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource BarButton}" Click="Power_Click"
+                            ToolTip="Włącz, wyłącz, uruchom ponownie albo wyloguj zaznaczone komputery">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE7E8;" Style="{StaticResource BarIcon}" />
+                            <TextBlock Text="Zasilanie…" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource BarButton}" Click="Logon_Click"
+                            ToolTip="Zaloguj zaznaczone komputery na wybrane konto (np. na początku lekcji)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE77B;" Style="{StaticResource BarIcon}" />
+                            <TextBlock Text="Zaloguj…" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource BarButton}" Click="SendFiles_Click"
+                            ToolTip="Wyślij pliki lub foldery z tego komputera na wszystkie zaznaczone komputery naraz">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE898;" Style="{StaticResource BarIcon}" />
+                            <TextBlock Text="Wyślij pliki…" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource BarButton}" Click="Collect_Click"
+                            ToolTip="Uczniowie wybierają plik z pracą, a on trafia do folderu na tym komputerze">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE896;" Style="{StaticResource BarIcon}" />
+                            <TextBlock Text="Zbierz prace…" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="FilesButton" Style="{StaticResource BarButton}" Click="Files_Click" Width="36" Padding="0"
+                            ToolTip="Przeglądaj pliki komputera (menedżer plików) – zaznacz jeden włączony komputer"
+                            ToolTipService.ShowOnDisabled="True">
+                        <TextBlock Text="&#xEC50;" Style="{StaticResource BarIcon}" Margin="0" />
+                    </Button>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

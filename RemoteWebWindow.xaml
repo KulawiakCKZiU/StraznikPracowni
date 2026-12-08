@@ -1,0 +1,32 @@
+<Window x:Class="StraznikPracowni.RemoteWebWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindowStyle}"
+        Title="Blokada stron" Width="520" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="32,30,32,28">
+        <StackPanel Orientation="Horizontal">
+            <Border Style="{StaticResource IconTile}" Background="{StaticResource CyanGradient}">
+                <TextBlock Text="&#xE774;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+            </Border>
+            <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Blokada stron" Style="{StaticResource H2}" FontSize="21" />
+                <TextBlock x:Name="HeaderCaption" Style="{StaticResource Caption}" />
+            </StackPanel>
+        </StackPanel>
+
+        <TextBlock Text="Dozwolone strony mimo blokady (opcjonalnie, jedna w linii, np. wikipedia.org)"
+                   Style="{StaticResource Caption}" Margin="0,24,0,8" TextWrapping="Wrap" />
+        <TextBox x:Name="AllowBox" Style="{StaticResource Input}" AcceptsReturn="True" TextWrapping="NoWrap"
+                 Height="150" VerticalContentAlignment="Top" Padding="12,10" VerticalScrollBarVisibility="Auto" />
+
+        <CheckBox x:Name="CloseSwitch" Style="{StaticResource Switch}" IsChecked="True" Margin="0,16,0,0"
+                  Content="Zamknij otwarte przeglądarki (zmiana działa od razu)" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+            <Button Content="Anuluj" Style="{StaticResource GhostButton}" MinWidth="110" IsCancel="True" />
+            <Button Content="Zablokuj strony" Style="{StaticResource PrimaryButton}" MinWidth="150"
+                    Margin="10,0,0,0" IsDefault="False" Click="Ok_Click" />
+        </StackPanel>
+    </StackPanel>
+</Window>

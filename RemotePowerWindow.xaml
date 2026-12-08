@@ -1,0 +1,144 @@
+<Window x:Class="StraznikPracowni.RemotePowerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindowStyle}"
+        Title="Zasilanie" Width="560" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Window.Resources>
+        <!-- Duża opcja do wyboru: ikona + tytuł + opis -->
+        <Style x:Key="PowerOption" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="GroupName" Value="Action" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1"
+                                CornerRadius="12" Padding="14,10">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#334B2BFF" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#B38A5CFF" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="OptionTile" TargetType="Border">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Window.Resources>
+
+    <StackPanel Margin="32,30,32,28">
+        <StackPanel Orientation="Horizontal">
+            <Border Style="{StaticResource IconTile}" Background="{StaticResource OrangeGradient}">
+                <TextBlock Text="&#xE7E8;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+            </Border>
+            <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Zasilanie" Style="{StaticResource H2}" FontSize="21" />
+                <TextBlock x:Name="HeaderCaption" Style="{StaticResource Caption}" />
+            </StackPanel>
+        </StackPanel>
+
+        <StackPanel Margin="0,22,0,0">
+            <RadioButton x:Name="WakeOption" Style="{StaticResource PowerOption}" Checked="Option_Changed">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource OptionTile}" Background="{StaticResource GreenGradient}">
+                        <TextBlock Text="&#xE7E8;" Style="{StaticResource Icon}" FontSize="15" Foreground="White" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Włącz" FontWeight="SemiBold" FontSize="14" />
+                        <TextBlock x:Name="WakeCaption" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </RadioButton>
+            <RadioButton x:Name="ShutdownOption" Style="{StaticResource PowerOption}" Checked="Option_Changed">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource OptionTile}" Background="{StaticResource PinkGradient}">
+                        <TextBlock Text="&#xE7E8;" Style="{StaticResource Icon}" FontSize="15" Foreground="White" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Wyłącz" FontWeight="SemiBold" FontSize="14" />
+                        <TextBlock x:Name="ShutdownCaption" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </RadioButton>
+            <RadioButton x:Name="RestartOption" Style="{StaticResource PowerOption}" Checked="Option_Changed">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource OptionTile}" Background="{StaticResource CyanGradient}">
+                        <TextBlock Text="&#xE777;" Style="{StaticResource Icon}" FontSize="15" Foreground="White" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Uruchom ponownie" FontWeight="SemiBold" FontSize="14" />
+                        <TextBlock x:Name="RestartCaption" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </RadioButton>
+            <RadioButton x:Name="LogoffOption" Style="{StaticResource PowerOption}" Checked="Option_Changed">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource OptionTile}" Background="{StaticResource PrimaryGradient}">
+                        <TextBlock Text="&#xE77B;" Style="{StaticResource Icon}" FontSize="15" Foreground="White" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Wyloguj ucznia" FontWeight="SemiBold" FontSize="14" />
+                        <TextBlock x:Name="LogoffCaption" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </RadioButton>
+            <RadioButton x:Name="CancelOption" Style="{StaticResource PowerOption}" Checked="Option_Changed" Margin="0">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource OptionTile}" Background="#2EFFFFFF">
+                        <TextBlock Text="&#xE711;" Style="{StaticResource Icon}" FontSize="15" Foreground="White" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Anuluj zaplanowane" FontWeight="SemiBold" FontSize="14" />
+                        <TextBlock Text="Zatrzymuje odliczanie do wyłączenia, restartu albo wylogowania."
+                                   Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </RadioButton>
+        </StackPanel>
+
+        <!-- Odliczanie + komunikat (wyłącz / restart / wyloguj) -->
+        <StackPanel x:Name="DelayPanel" Margin="0,18,0,0">
+            <TextBlock Text="Ostrzeżenie dla ucznia, potem wykonanie" Style="{StaticResource Caption}" Margin="0,0,0,8" />
+            <Border Background="#14FFFFFF" CornerRadius="12" Padding="4" HorizontalAlignment="Left">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="Delay0" Style="{StaticResource Segment}" GroupName="Delay" Content="Od razu" Tag="0" />
+                    <RadioButton x:Name="Delay30" Style="{StaticResource Segment}" GroupName="Delay" Content="30 s" Tag="30" />
+                    <RadioButton x:Name="Delay60" Style="{StaticResource Segment}" GroupName="Delay" Content="1 min" Tag="60" IsChecked="True" />
+                    <RadioButton x:Name="Delay300" Style="{StaticResource Segment}" GroupName="Delay" Content="5 min" Tag="300" />
+                </StackPanel>
+            </Border>
+            <TextBlock Text="Dodatkowy komunikat (opcjonalnie)" Style="{StaticResource Caption}" Margin="0,14,0,8" />
+            <TextBox x:Name="MessageInput" Style="{StaticResource Input}" MaxLength="200" />
+            <TextBlock Style="{StaticResource Caption}" Margin="2,10,0,0" TextWrapping="Wrap" Foreground="#FFB547"
+                       Text="Otwarte programy zostaną zamknięte – niezapisana praca ucznia przepadnie." />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+            <Button Content="Zamknij" Style="{StaticResource GhostButton}" MinWidth="110" IsCancel="True" />
+            <Button x:Name="OkButton" Style="{StaticResource PrimaryButton}" MinWidth="170" Margin="10,0,0,0"
+                    Click="Ok_Click" />
+        </StackPanel>
+    </StackPanel>
+</Window>

@@ -1,0 +1,33 @@
+<Window x:Class="StraznikPracowni.RemoteUrlWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindowStyle}"
+        Title="Otwórz stronę WWW" Width="540" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="32,30,32,28">
+        <StackPanel Orientation="Horizontal">
+            <Border Style="{StaticResource IconTile}" Background="{StaticResource CyanGradient}">
+                <TextBlock Text="&#xE774;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+            </Border>
+            <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Otwórz stronę WWW" Style="{StaticResource H2}" FontSize="21" />
+                <TextBlock x:Name="HeaderCaption" Style="{StaticResource Caption}" />
+            </StackPanel>
+        </StackPanel>
+
+        <TextBlock Text="Adres strony" Style="{StaticResource Caption}" Margin="0,24,0,8" />
+        <TextBox x:Name="UrlBox" Style="{StaticResource Input}" TextChanged="UrlBox_TextChanged" />
+        <TextBlock x:Name="ErrorText" Foreground="#FF7AAE" Margin="2,8,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+        <TextBlock Style="{StaticResource Caption}" Margin="2,10,0,0" TextWrapping="Wrap"
+                   Text="Strona otworzy się w domyślnej przeglądarce zalogowanego ucznia, np. classroom.google.com albo https://scratch.mit.edu/projects/…" />
+        <TextBlock x:Name="BlockedHint" Style="{StaticResource Caption}" Margin="2,10,0,0" TextWrapping="Wrap" Foreground="#FFB547"
+                   Visibility="Collapsed"
+                   Text="Na części komputerów strony są zablokowane – ta strona otworzy się tam tylko wtedy, gdy jest na liście wyjątków blokady." />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+            <Button Content="Anuluj" Style="{StaticResource GhostButton}" MinWidth="110" IsCancel="True" />
+            <Button x:Name="OkButton" Content="Otwórz" Style="{StaticResource PrimaryButton}" MinWidth="150" Margin="10,0,0,0"
+                    IsDefault="True" Click="Ok_Click" />
+        </StackPanel>
+    </StackPanel>
+</Window>

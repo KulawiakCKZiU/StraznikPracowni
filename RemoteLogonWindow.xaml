@@ -1,0 +1,45 @@
+<Window x:Class="StraznikPracowni.RemoteLogonWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindowStyle}"
+        Title="Zaloguj na konto" Width="540" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Window.Resources>
+        <Style x:Key="AccountChip" TargetType="Button" BasedOn="{StaticResource GhostButton}">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+        </Style>
+    </Window.Resources>
+    <StackPanel Margin="32,30,32,28">
+        <StackPanel Orientation="Horizontal">
+            <Border Style="{StaticResource IconTile}" Background="{StaticResource PrimaryGradient}">
+                <TextBlock Text="&#xE77B;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+            </Border>
+            <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Zaloguj na konto" Style="{StaticResource H2}" FontSize="21" />
+                <TextBlock x:Name="HeaderCaption" Style="{StaticResource Caption}" />
+            </StackPanel>
+        </StackPanel>
+
+        <TextBlock Text="Konto" Style="{StaticResource Caption}" Margin="0,24,0,8" />
+        <TextBox x:Name="UserBox" Style="{StaticResource Input}" TextChanged="Input_Changed" />
+        <TextBlock x:Name="AccountsHint" Style="{StaticResource Caption}" Margin="2,8,0,6" TextWrapping="Wrap" Text="Wczytywanie kont…" />
+        <WrapPanel x:Name="AccountChips" />
+
+        <TextBlock Text="Hasło (puste, jeśli konto nie ma hasła)" Style="{StaticResource Caption}" Margin="0,10,0,8" />
+        <PasswordBox x:Name="PasswordBox" Style="{StaticResource PasswordInput}" />
+
+        <TextBlock x:Name="ErrorText" Foreground="#FF7AAE" Margin="2,10,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+        <TextBlock x:Name="WarnText" Style="{StaticResource Caption}" Margin="2,14,0,0" TextWrapping="Wrap" Foreground="#FFB547" />
+        <TextBlock Style="{StaticResource Caption}" Margin="2,8,0,0" TextWrapping="Wrap"
+                   Text="Hasło jest najpierw sprawdzane – przy błędnym nikt nie zostanie wylogowany. Agent wpisuje je na ekranie logowania jak przy klawiaturze; nie jest nigdzie zapisywane. Konto nie może logować się kodem PIN." />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+            <Button Content="Anuluj" Style="{StaticResource GhostButton}" MinWidth="110" IsCancel="True" />
+            <Button x:Name="OkButton" Style="{StaticResource PrimaryButton}" MinWidth="160" Margin="10,0,0,0"
+                    IsDefault="True" Click="Ok_Click" />
+        </StackPanel>
+    </StackPanel>
+</Window>

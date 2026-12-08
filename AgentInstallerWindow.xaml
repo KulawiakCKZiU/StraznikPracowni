@@ -1,0 +1,96 @@
+<Window x:Class="StraznikPracowni.AgentInstallerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindowStyle}"
+        Title="Instalator agenta" Width="600" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="32,30,32,28">
+        <StackPanel Orientation="Horizontal">
+            <Border Style="{StaticResource IconTile}">
+                <TextBlock Text="&#xE896;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+            </Border>
+            <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Instalator agenta" Style="{StaticResource H2}" FontSize="21" />
+                <TextBlock Text="Agent słucha tylko tego komputera – wybierz wygodniejszy sposób instalacji" Style="{StaticResource Caption}" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Link w sieci szkolnej -->
+        <Border Style="{StaticResource Card}" Margin="0,22,0,0" Padding="22,20">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="38" Height="38" CornerRadius="11" Background="{StaticResource CyanGradient}">
+                        <TextBlock Text="&#xE774;" Style="{StaticResource Icon}" FontSize="17" Foreground="White" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Link w sieci szkolnej" FontWeight="SemiBold" FontSize="15.5" />
+                        <TextBlock Text="Uczeń pobiera agenta przez przeglądarkę" Style="{StaticResource Caption}" />
+                    </StackPanel>
+                    <CheckBox x:Name="ShareSwitch" Grid.Column="2" Style="{StaticResource Switch}" Content="Udostępniaj"
+                              Click="Share_Click" />
+                </Grid>
+
+                <StackPanel x:Name="LinkPanel" Margin="0,16,0,0" Visibility="Collapsed">
+                    <TextBlock Text="Polecenie do wklejenia na komputerze ucznia (Win + R albo Wiersz polecenia)" Style="{StaticResource Caption}"
+                               Margin="2,0,0,8" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="CommandBox" Style="{StaticResource Input}" IsReadOnly="True" FontFamily="Consolas" FontSize="12.5"
+                                 Foreground="{StaticResource CyanBrush}" TextWrapping="Wrap" Height="Auto" MinHeight="44"
+                                 Padding="12,8" VerticalContentAlignment="Center" />
+                        <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" VerticalAlignment="Top" Click="Copy_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8C8;" Style="{StaticResource Icon}" FontSize="14" Foreground="White" />
+                                <TextBlock x:Name="CopyText" Text="Kopiuj" Margin="8,0,0,0" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <TextBlock x:Name="DownloadsText" Style="{StaticResource Caption}" Margin="2,8,0,0" Foreground="{StaticResource GreenBrush}" />
+                    <TextBlock Style="{StaticResource Caption}" Margin="2,10,0,0" TextWrapping="Wrap"
+                               Text="Polecenie pobiera agenta i uruchamia instalator – wystarczy potwierdzić hasło administratora i kliknąć „Zainstaluj agenta”." />
+                    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="2,12,0,0"
+                               Text="Windows blokuje instalator („Zasady kontroli aplikacji zablokowały ten plik”)? Na komputerze ucznia: Zabezpieczenia Windows → Kontrola aplikacji i przeglądarki → Ustawienia Inteligentnej kontroli aplikacji → Wyłączone (tego nie da się cofnąć bez reinstalacji Windows). Instrukcja jest też na stronie dla ucznia." />
+                    <TextBlock Style="{StaticResource Caption}" Margin="2,10,0,0" TextWrapping="Wrap">
+                        <Run Text="Strona z instrukcją dla ucznia:" />
+                        <Run x:Name="LinkRun" Foreground="{StaticResource CyanBrush}" />
+                    </TextBlock>
+                    <TextBlock x:Name="OtherLinks" Style="{StaticResource Caption}" Margin="2,4,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+                    <TextBlock Style="{StaticResource Caption}" Margin="2,8,0,0" TextWrapping="Wrap"
+                               Text="Działa, dopóki Strażnik jest otwarty i przełącznik jest włączony." />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Pendrive -->
+        <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="22,18">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Width="38" Height="38" CornerRadius="11" Background="{StaticResource PinkGradient}">
+                    <TextBlock Text="&#xE88E;" Style="{StaticResource Icon}" FontSize="17" Foreground="White" />
+                </Border>
+                <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="Folder na pendrive" FontWeight="SemiBold" FontSize="15.5" />
+                    <TextBlock Text="Folder na pulpicie z plikiem „Zainstaluj agenta.cmd”" Style="{StaticResource Caption}" />
+                </StackPanel>
+                <Button Grid.Column="2" Style="{StaticResource GhostButton}" Content="Utwórz folder" Click="Folder_Click" />
+            </Grid>
+        </Border>
+
+        <Grid Margin="0,22,0,0">
+            <TextBlock x:Name="KeyText" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+            <Button Content="Zamknij" Style="{StaticResource GhostButton}" MinWidth="110" IsCancel="True" HorizontalAlignment="Right" />
+        </Grid>
+    </StackPanel>
+</Window>

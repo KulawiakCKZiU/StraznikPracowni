@@ -140,7 +140,7 @@ namespace StraznikPracowni
 
         // ---------- Tapeta ----------
 
-        private static readonly (string Hex, string Name)[] Palette =
+        internal static readonly (string Hex, string Name)[] Palette =
         {
             ("#000000", "Czarny"), ("#1F2430", "Grafitowy"), ("#0B1D3A", "Granatowy"), ("#1E3A8A", "Niebieski"),
             ("#3B1E73", "Fioletowy"), ("#0F4C3A", "Zielony"), ("#5C1A2E", "Bordowy"), ("#6B7280", "Szary"),

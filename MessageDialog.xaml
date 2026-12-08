@@ -16,6 +16,8 @@
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
             <Button x:Name="CancelButton" Content="Anuluj" Style="{StaticResource GhostButton}" MinWidth="110"
                     Margin="0,0,10,0" IsCancel="True" Visibility="Collapsed" />
+            <Button x:Name="AltButton" Style="{StaticResource GhostButton}" MinWidth="110"
+                    Margin="0,0,10,0" Visibility="Collapsed" Click="Alt_Click" />
             <Button x:Name="OkButton" Content="OK" Style="{StaticResource PrimaryButton}" MinWidth="110"
                     IsDefault="True" IsCancel="True" Click="Ok_Click" />
         </StackPanel>

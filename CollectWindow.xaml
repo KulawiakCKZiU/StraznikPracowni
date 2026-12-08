@@ -1,0 +1,84 @@
+<Window x:Class="StraznikPracowni.CollectWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindowStyle}"
+        Title="Zbierz prace" Width="660" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="32,30,32,28">
+        <StackPanel Orientation="Horizontal">
+            <Border Style="{StaticResource IconTile}" Background="{StaticResource GreenGradient}">
+                <TextBlock Text="&#xE896;" Style="{StaticResource Icon}" FontSize="20" Foreground="White" />
+            </Border>
+            <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Zbierz prace" Style="{StaticResource H2}" FontSize="21" />
+                <TextBlock x:Name="HeaderCaption" Style="{StaticResource Caption}" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Ustawienia -->
+        <StackPanel x:Name="SetupPanel">
+            <TextBlock Style="{StaticResource Caption}" Margin="0,18,0,0" TextWrapping="Wrap"
+                       Text="U każdego zalogowanego ucznia otworzy się okno „Oddaj pracę”. Uczeń wybiera jeden plik (do 500 MB) i potwierdza wysłanie – plik trafi do folderu poniżej jako „KOMPUTER - konto - nazwa pliku”." />
+            <TextBlock Text="Folder na tym komputerze" Style="{StaticResource Caption}" Margin="0,18,0,8" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="FolderBox" Style="{StaticResource Input}" />
+                <Button Grid.Column="1" Style="{StaticResource GhostButton}" Margin="10,0,0,0" Click="Browse_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8B7;" Style="{StaticResource Icon}" FontSize="14" />
+                        <TextBlock Text="Wybierz…" Margin="8,0,0,0" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+            <TextBlock Text="Komunikat dla uczniów" Style="{StaticResource Caption}" Margin="0,16,0,8" />
+            <TextBox x:Name="MessageBoxInput" Style="{StaticResource Input}" MaxLength="300"
+                     Text="Wybierz plik ze swoją pracą i wyślij go nauczycielowi." />
+            <TextBlock x:Name="ErrorText" Foreground="#FF7AAE" Margin="2,10,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+        </StackPanel>
+
+        <!-- Postęp -->
+        <StackPanel x:Name="ProgressPanel" Visibility="Collapsed" Margin="0,20,0,0">
+            <TextBlock x:Name="ProgressSummary" FontWeight="SemiBold" Margin="0,0,0,10" TextWrapping="Wrap" />
+            <ScrollViewer MaxHeight="400" VerticalScrollBarVisibility="Auto">
+                <ItemsControl x:Name="RowsList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="#14FFFFFF" CornerRadius="10" Padding="12,8" Margin="0,0,0,6">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding Status}" Foreground="{Binding StatusBrush}" FontSize="12.5"
+                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Details}" />
+                                        <ProgressBar Style="{StaticResource Meter}" Height="5" Margin="0,5,0,0" Maximum="1"
+                                                     Value="{Binding Progress, Mode=OneWay}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </StackPanel>
+
+        <Grid Margin="0,24,0,0">
+            <Button x:Name="OpenFolderButton" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Visibility="Collapsed"
+                    Click="OpenFolder_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE838;" Style="{StaticResource Icon}" FontSize="14" />
+                    <TextBlock Text="Otwórz folder" Margin="8,0,0,0" />
+                </StackPanel>
+            </Button>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="CloseButton" Content="Anuluj" Style="{StaticResource GhostButton}" MinWidth="110" Click="Close_Click" />
+                <Button x:Name="StartButton" Style="{StaticResource PrimaryButton}" MinWidth="170" Margin="10,0,0,0" Click="Start_Click" />
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</Window>

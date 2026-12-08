@@ -59,6 +59,33 @@ namespace StraznikPracowni
             return dialog.ShowDialog() == true;
         }
 
+        /// <summary>Pytanie z trzema wyjściami: <paramref name="yesText"/> → true, <paramref name="noText"/> → false, „Anuluj” → null.</summary>
+        internal static bool? Ask(Window owner, string title, string message, string yesText, string noText)
+        {
+            var dialog = new MessageDialog { Width = 520 };
+            if (owner != null && owner.IsLoaded) dialog.Owner = owner;
+            else dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+
+            dialog.TitleText.Text = title;
+            dialog.MessageText.Text = message;
+            dialog.IconGlyph.Text = "";
+            dialog.IconTile.Background = (System.Windows.Media.Brush)dialog.FindResource("OrangeGradient");
+            dialog.OkButton.Content = yesText;
+            dialog.OkButton.IsCancel = false;
+            dialog.OkButton.IsDefault = false;
+            dialog.AltButton.Content = noText;
+            dialog.AltButton.Visibility = Visibility.Visible;
+            dialog.AltButton.IsDefault = true;
+            dialog.CancelButton.Visibility = Visibility.Visible;
+            dialog.Loaded += (s, e) => dialog.AltButton.Focus();
+            bool? result = dialog.ShowDialog();
+            return result == true ? true : dialog._alt ? false : (bool?)null;
+        }
+
+        private bool _alt;
+
+        private void Alt_Click(object sender, RoutedEventArgs e) { _alt = true; DialogResult = false; }
+
         private void Ok_Click(object sender, RoutedEventArgs e) => DialogResult = true;
 
         internal static void Error(Window owner, string message) =>

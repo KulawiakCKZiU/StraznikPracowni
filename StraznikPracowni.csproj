@@ -17,7 +17,11 @@
     <GenerateAppConfig>false</GenerateAppConfig>
     <DebugType>none</DebugType>
     <Product>Strażnik Pracowni</Product>
-    <Version>2.0.0</Version>
+    <Version>2.7.2</Version>
+    <!-- Znacznik kompilacji (UTC) – konsola po nim poznaje, że agent ma starszą wersję i trzeba go zaktualizować. -->
+    <SourceRevisionId>build$([System.DateTime]::UtcNow.ToString("yyyyMMddHHmmss"))</SourceRevisionId>
+    <!-- Własne Main (Program.cs): okno programu albo usługa agenta („/service”). -->
+    <StartupObject>StraznikPracowni.Program</StartupObject>
   </PropertyGroup>
 
   <ItemGroup>
@@ -26,6 +30,12 @@
     <Reference Include="System.DirectoryServices.AccountManagement" />
     <Reference Include="System.Management" />
     <Reference Include="System.IO.Compression" />
+    <!-- Pracownia: agent jako usługa Windows, JSON w protokole, DPAPI dla klucza konsoli. -->
+    <Reference Include="System.ServiceProcess" />
+    <Reference Include="System.Web" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Windows.Forms" />
   </ItemGroup>
 
   <!-- Narzędzia instalowane z zakładki „Pobieranie → Zarządzanie” (wbudowane w .exe). -->

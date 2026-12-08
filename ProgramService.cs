@@ -654,6 +654,18 @@ namespace StraznikPracowni
             Forget(folder);
         }
 
+        public static bool HasBlockedPrograms() => GetBlockedFolders().Count > 0;
+
+        /// <summary>Zdejmuje blokadę ze wszystkich zablokowanych programów. Zwraca listę problemów.</summary>
+        public static List<string> UnblockAll()
+        {
+            var errors = new List<string>();
+            foreach (string folder in GetBlockedFolders().Keys.ToList())
+                try { Unblock(folder); }
+                catch (Exception ex) { errors.Add($"{folder}: {ex.Message}"); }
+            return errors;
+        }
+
         private static void Forget(string folder)
         {
             using (var hklm = Hklm())

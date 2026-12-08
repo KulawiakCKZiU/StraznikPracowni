@@ -1,0 +1,549 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+
+namespace StraznikPracowni
+{
+    /// <summary>
+    /// Zakładka „Pracownia” – konsola nauczyciela: komputery uczniów z agentem, ich stan i zdalne blokady.
+    /// </summary>
+    public partial class LabPage : UserControl
+    {
+        private readonly ObservableCollection<Station> _stations = new ObservableCollection<Station>();
+        private readonly DispatcherTimer _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+        private bool _polling, _scanning, _started;
+        private DateTime _lastScan = DateTime.MinValue;
+
+        public LabPage()
+        {
+            InitializeComponent();
+            Tiles.ItemsSource = _stations;
+            _timer.Tick += async (s, e) => await PollAsync(scanIfDue: true);
+
+            // Odświeżamy tylko wtedy, gdy zakładka jest widoczna.
+            IsVisibleChanged += (s, e) =>
+            {
+                if (IsVisible) { _timer.Start(); _ = PollAsync(scanIfDue: true); }
+                else _timer.Stop();
+            };
+            Loaded += (s, e) => { Start(); UpdateInstallerButton(); };
+        }
+
+        private void Start()
+        {
+            if (_started) return;
+            _started = true;
+            foreach (var st in LabStore.Load()) AddStation(st);
+            (LabStore.View == "small" ? ViewSmall : LabStore.View == "list" ? ViewList : ViewLarge).IsChecked = true;
+            UpdateCounts();
+            _ = ScanAsync(); // od razu szukamy komputerów
+        }
+
+        // ---------- Lista ----------
+
+        /// <summary>Widok komputerów: duże kafelki, małe kafelki albo lista (zapamiętywany w pracownia.json).</summary>
+        private void View_Checked(object sender, RoutedEventArgs e)
+        {
+            string view = (string)((FrameworkElement)sender).Tag;
+            Tiles.ItemTemplate = (DataTemplate)FindResource(view == "small" ? "StationTemplateSmall" : view == "list" ? "StationRowTemplate" : "StationTemplate");
+            Tiles.ItemsPanel = (ItemsPanelTemplate)FindResource(view == "list" ? "ListItems" : "WrapItems");
+            bool changed = LabStore.View != view;
+            LabStore.View = view;
+            if (_started && changed) LabStore.Save(_stations);
+        }
+
+        private void AddStation(Station st)
+        {
+            st.SelectionChanged += (s, e) => UpdateCounts();
+            // Porządek „naturalny”: PC-2 przed PC-10.
+            int i = 0;
+            while (i < _stations.Count && NaturalKey(_stations[i].Name).CompareTo(NaturalKey(st.Name)) < 0) i++;
+            _stations.Insert(i, st);
+        }
+
+        private static string NaturalKey(string name) =>
+            Regex.Replace(name.ToUpperInvariant(), @"\d+", m => m.Value.PadLeft(6, '0'));
+
+        private void UpdateCounts()
+        {
+            int total = _stations.Count, online = _stations.Count(s => s.IsOnline);
+            int selected = _stations.Count(s => s.IsSelected);
+
+            CountText.Text = total == 0 ? "" :
+                $"{total} {UiHelpers.Plural(total, "komputer", "komputery", "komputerów")}   ·   włączone: {online}";
+            EmptyState.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
+            TilesScroll.Visibility = total == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+            SelectionText.Text = selected == 0 ? "Nic nie zaznaczono"
+                : $"Zaznaczone: {selected} {UiHelpers.Plural(selected, "komputer", "komputery", "komputerów")}";
+            SelectionHint.Text = selected == 0 ? "Kliknij kafelki, aby zaznaczyć komputery."
+                : "Polecenie trafi tylko do zaznaczonych komputerów.";
+            ActionButtons.IsEnabled = selected > 0;
+            FilesButton.IsEnabled = selected == 1 && _stations.First(s => s.IsSelected).IsOnline;
+            SelectAllButton.Content = total > 0 && selected == total ? "Odznacz wszystkie" : "Zaznacz wszystkie";
+            SelectAllButton.IsEnabled = total > 0;
+        }
+
+        private void SelectAll_Click(object sender, RoutedEventArgs e)
+        {
+            bool all = _stations.All(s => s.IsSelected);
+            foreach (var s in _stations) s.IsSelected = !all;
+        }
+
+        private void Remove_Click(object sender, RoutedEventArgs e)
+        {
+            var st = (Station)((MenuItem)sender).Tag;
+            if (!MessageDialog.Confirm(Window.GetWindow(this), "Usunąć z listy?",
+                    $"Komputer {st.Name} zniknie z listy. Jeśli agent nadal na nim działa, pojawi się znowu przy wyszukiwaniu.",
+                    "Usuń z listy", danger: true)) return;
+            _stations.Remove(st);
+            LabStore.Save(_stations);
+            UpdateCounts();
+        }
+
+        private async void TrustAgain_Click(object sender, RoutedEventArgs e)
+        {
+            var st = (Station)((MenuItem)sender).Tag;
+            if (!MessageDialog.Confirm(Window.GetWindow(this), "Zaufać nowemu kluczowi?",
+                    $"Agent na komputerze {st.Name} przedstawia się innym kluczem niż wcześniej. Tak się dzieje po ponownej " +
+                    "instalacji Windows albo agenta od zera.\n\nJeśli nikt nie podmienił tego komputera, możesz zaufać nowemu kluczowi.",
+                    "Zaufaj")) return;
+            st.Pin = null;
+            await PollStationAsync(st);
+            LabStore.Save(_stations);
+        }
+
+        // ---------- Wyszukiwanie i odświeżanie ----------
+
+        private async void Scan_Click(object sender, RoutedEventArgs e)
+        {
+            _updateSent.Clear(); // ręczne odświeżenie = od razu ponowna próba aktualizacji agentów
+            await ScanAsync();
+        }
+
+        private async Task ScanAsync()
+        {
+            if (_scanning) return;
+            _scanning = true;
+            ScanButton.IsEnabled = false;
+            ScanText.Text = "Odświeżam…";
+            try
+            {
+                var found = await Task.Run(() => LabClient.Discover());
+                _lastScan = DateTime.Now;
+                foreach (var pair in found)
+                {
+                    var st = _stations.FirstOrDefault(s => s.Name.Equals(pair.Key, StringComparison.OrdinalIgnoreCase));
+                    if (st == null) AddStation(st = new Station { Name = pair.Key });
+                    st.Address = pair.Value.ToString();
+                }
+                ScanInfo.Text = $"Ostatnie odświeżenie: {DateTime.Now:HH:mm}  ·  odpowiedziało: {found.Count}";
+                LabStore.Save(_stations);
+                UpdateCounts();
+            }
+            catch (Exception ex)
+            {
+                ScanInfo.Text = "Nie udało się przeszukać sieci: " + ex.Message;
+            }
+            finally
+            {
+                _scanning = false;
+                ScanButton.IsEnabled = true;
+                ScanText.Text = "Odśwież";
+            }
+            await PollAsync(scanIfDue: false);
+        }
+
+        private async Task PollAsync(bool scanIfDue)
+        {
+            if (_polling || _stations.Count == 0) return;
+            // Co minutę wyszukiwanie od nowa – komputery dostają adresy z DHCP, więc mogą się zmieniać.
+            if (scanIfDue && DateTime.Now - _lastScan > TimeSpan.FromMinutes(1) && !_scanning)
+            {
+                await ScanAsync();
+                return;
+            }
+
+            _polling = true;
+            try { await Task.WhenAll(_stations.Where(s => !s.Busy).ToList().Select(PollStationAsync)); }
+            finally { _polling = false; }
+            UpdateCounts();
+        }
+
+        private async Task PollStationAsync(Station st)
+        {
+            var reply = await SendAsync(st, new Dictionary<string, object> { ["op"] = "status" });
+            bool newPin = st.Pin == null && reply.Pin != null;
+            st.Apply(reply);
+            if (newPin) LabStore.Save(_stations);
+            if (!st.IsOnline) return;
+
+            // Agent już w nowej wersji (albo minął czas na restart) – koniec „Aktualizuję…”.
+            if (st.Updating && (!BuildInfo.IsOlder(st.Build) ||
+                                (_updateSent.TryGetValue(st.Name, out var sent) && DateTime.Now - sent > TimeSpan.FromMinutes(2))))
+            {
+                st.Updating = false;
+                st.Changed();
+            }
+
+            if (st.Pending.Count > 0) await SendPendingAsync(st);
+            if (!BuildInfo.IsOlder(st.Build))
+            {
+                if (st.ManualUpdate) { st.ManualUpdate = false; st.Changed(); }
+            }
+            else if (!st.Updating) await UpdateAgentAsync(st);
+        }
+
+        // ---------- Automatyczna aktualizacja agentów ----------
+
+        private readonly Dictionary<string, DateTime> _updateSent = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        private static string _packageBase64;
+
+        /// <summary>
+        /// Agent ma starszą kompilację niż ta konsola → wysyłamy mu ten program (jak farma renderująca:
+        /// zmiana na komputerze nauczyciela = agenci aktualizują się sami). Nie częściej niż co 3 minuty na komputer.
+        /// </summary>
+        private async Task UpdateAgentAsync(Station st)
+        {
+            if (_updateSent.TryGetValue(st.Name, out var last) && DateTime.Now - last < TimeSpan.FromMinutes(3)) return;
+            _updateSent[st.Name] = DateTime.Now;
+
+            if (_packageBase64 == null)
+                _packageBase64 = await Task.Run(() => Convert.ToBase64String(AgentPackage.ProgramBytes(
+                    System.IO.File.ReadAllBytes(Process.GetCurrentProcess().MainModule.FileName))));
+
+            st.Updating = true;
+            st.Changed();
+            var reply = await SendAsync(st, new Dictionary<string, object>
+            {
+                ["op"] = "agent.update", ["exe"] = _packageBase64, ["build"] = BuildInfo.Stamp,
+            });
+            if (reply.State == StationState.Online && reply.Ok)
+            {
+                st.ManualUpdate = false;
+            }
+            else
+            {
+                st.Updating = false;
+                // Agent z wersji 2.1 nie zna polecenia aktualizacji – jednorazowo trzeba go zainstalować z linku.
+                st.ManualUpdate = reply.State == StationState.Online;
+            }
+            st.Changed();
+        }
+
+        // ---------- Polecenia czekające na włączenie komputera ----------
+
+        /// <summary>Rodzaj polecenia, które warto dostarczyć później (nowsze zastępuje starsze tego samego rodzaju).</summary>
+        private static string PendingKind(Dictionary<string, object> request)
+        {
+            string op = request.Str("op");
+            return op == "web.block" || op == "web.unblock" ? "web" : op == "wallpaper" ? "wallpaper" : null;
+        }
+
+        private async Task SendPendingAsync(Station st)
+        {
+            foreach (var pair in st.Pending.ToList())
+            {
+                var reply = await SendAsync(st, pair.Value);
+                if (reply.State != StationState.Online) break;
+                st.Pending.Remove(pair.Key); // wykonane (albo agent je odrzucił – nie ponawiamy w nieskończoność)
+                if (reply.Data != null) st.ApplyStatus(reply.Data);
+            }
+            st.Changed();
+            LabStore.Save(_stations);
+        }
+
+        /// <summary>Wysyła polecenie; gdy nie znamy adresu, próbujemy po nazwie komputera.</summary>
+        private static async Task<AgentReply> SendAsync(Station st, Dictionary<string, object> request)
+        {
+            var ip = st.Ip;
+            if (ip == null)
+            {
+                ip = await Task.Run(() => LabClient.Resolve(st.Name));
+                if (ip == null) return new AgentReply { State = StationState.Offline, Error = "Nie znam adresu komputera." };
+                st.Address = ip.ToString();
+            }
+            var cert = LabKeys.ConsoleCertificate();
+            // Logowanie czeka, aż konto naprawdę się zaloguje (wylogowanie + ekran logowania) – do ok. 1,5 min.
+            int timeout = request.Str("op") == "session.logon" ? 120000 : 30000;
+            return await LabClient.SendAsync(ip, st.Name, st.Pin, request, cert, timeoutMs: timeout);
+        }
+
+        // ---------- Polecenia dla zaznaczonych ----------
+
+        private List<Station> Selected() => _stations.Where(s => s.IsSelected).ToList();
+
+        /// <summary>Komputer kliknięty prawym przyciskiem (menu kafelka) albo wszystkie zaznaczone (pasek akcji).</summary>
+        private List<Station> Targets(object sender) =>
+            (sender as FrameworkElement)?.Tag is Station one ? new List<Station> { one } : Selected();
+
+        private async void BlockWeb_Click(object sender, RoutedEventArgs e)
+        {
+            var targets = Targets(sender);
+            var initial = LabStore.LastAllowedDomains.Count > 0 ? LabStore.LastAllowedDomains : PolicyService.ReadAllowedDomains();
+            var dlg = new RemoteWebWindow(targets.Count, initial) { Owner = Window.GetWindow(this) };
+            if (dlg.ShowDialog() != true) return;
+
+            LabStore.LastAllowedDomains = dlg.Domains;
+            LabStore.Save(_stations);
+            await RunAsync(targets, "Blokada stron", new Dictionary<string, object>
+            {
+                ["op"] = "web.block", ["domains"] = dlg.Domains, ["closeBrowsers"] = dlg.CloseBrowsers,
+            });
+        }
+
+        private async void UnblockWeb_Click(object sender, RoutedEventArgs e)
+        {
+            var targets = Targets(sender);
+            if (!MessageDialog.Confirm(Window.GetWindow(this), "Odblokować strony?",
+                    $"Strony internetowe zostaną odblokowane na {targets.Count} " +
+                    $"{UiHelpers.Plural(targets.Count, "komputerze", "komputerach", "komputerach")}.\n\n" +
+                    "Chrome, Edge i Opera zauważą zmianę same; Firefox – po ponownym uruchomieniu.",
+                    "Odblokuj strony")) return;
+            await RunAsync(targets, "Odblokowanie stron", new Dictionary<string, object> { ["op"] = "web.unblock" });
+        }
+
+        private async void Wallpaper_Click(object sender, RoutedEventArgs e)
+        {
+            var targets = Targets(sender);
+            var dlg = new RemoteWallpaperWindow(targets.Count) { Owner = Window.GetWindow(this) };
+            if (dlg.ShowDialog() != true) return;
+            await RunAsync(targets, "Tapeta", new Dictionary<string, object>
+            {
+                ["op"] = "wallpaper", ["choice"] = dlg.Choice, ["locked"] = dlg.Locked,
+            });
+        }
+
+        /// <summary>Wysyła polecenie równolegle do wszystkich wskazanych komputerów i pokazuje podsumowanie.</summary>
+        private async Task RunAsync(List<Station> targets, string title, Dictionary<string, object> request)
+        {
+            foreach (var st in targets) { st.Busy = true; st.Changed(); }
+
+            var results = await Task.WhenAll(targets.Select(async st =>
+            {
+                var reply = await SendAsync(st, request);
+                st.Busy = false;
+                st.Apply(reply);
+                return (Station: st, Reply: reply);
+            }));
+            UpdateCounts();
+
+            // Wyłączone komputery dostaną polecenie, gdy się włączą; nowsze polecenie zastępuje czekające.
+            string kind = PendingKind(request);
+            var queued = new List<Station>();
+            if (kind != null)
+            {
+                foreach (var r in results)
+                {
+                    if (r.Reply.State == StationState.Offline) { r.Station.Pending[kind] = request; queued.Add(r.Station); }
+                    else if (r.Reply.State == StationState.Online) r.Station.Pending.Remove(kind);
+                    r.Station.Changed();
+                }
+                LabStore.Save(_stations);
+            }
+
+            var failed = results.Where(r => !(r.Reply.State == StationState.Online && r.Reply.Ok) && !queued.Contains(r.Station)).ToList();
+            var warned = results.Where(r => r.Reply.Ok && r.Reply.Warnings.Count > 0).ToList();
+            int ok = results.Length - failed.Count - queued.Count;
+            var owner = Window.GetWindow(this);
+
+            string text = $"Gotowe na {ok} z {results.Length} {UiHelpers.Plural(results.Length, "komputera", "komputerów", "komputerów")}.";
+            if (queued.Count > 0)
+                text += $"\n\nWyłączone – wykonają polecenie po włączeniu: {string.Join(", ", queued.Select(s => s.Name))}.";
+            if (failed.Count > 0 || warned.Count > 0)
+                text += "\n\n" + string.Join("\n", failed.Select(r => $"• {r.Station.Name}: {r.Reply.Error ?? "nieznany błąd"}")
+                    .Concat(warned.Select(r => $"• {r.Station.Name}: {string.Join("; ", r.Reply.Warnings)}")));
+            MessageDialog.Show(owner, failed.Count > 0 ? DialogKind.Warning : DialogKind.Info, title, text);
+        }
+
+        // ---------- Otwórz stronę WWW ----------
+
+        private async void OpenUrl_Click(object sender, RoutedEventArgs e)
+        {
+            var targets = Targets(sender);
+            var online = targets.Where(s => s.IsOnline).ToList();
+            if (online.Count == 0)
+            {
+                MessageDialog.Warning(Window.GetWindow(this), "Żaden z zaznaczonych komputerów nie jest teraz włączony.");
+                return;
+            }
+            var dlg = new RemoteUrlWindow(online.Count, targets.Count - online.Count, online.Any(s => s.WebBlocked))
+                { Owner = Window.GetWindow(this) };
+            if (dlg.ShowDialog() != true) return;
+            LabStore.Save(_stations); // zapamiętuje ostatni adres
+            await RunAsync(online, "Otwieranie strony", new Dictionary<string, object> { ["op"] = "web.open", ["url"] = dlg.Url });
+        }
+
+        // ---------- Zasilanie ----------
+
+        private async void Power_Click(object sender, RoutedEventArgs e)
+        {
+            var targets = Targets(sender);
+            var online = targets.Where(s => s.IsOnline).ToList();
+            var offline = targets.Where(s => !s.IsOnline).ToList();
+            var wakeable = offline.Where(s => s.Mac != null).ToList();
+            var loggedIn = online.Where(s => s.User != null).ToList();
+
+            var dlg = new RemotePowerWindow(targets.Count, online.Count, wakeable.Count, offline.Count - wakeable.Count, loggedIn.Count)
+                { Owner = Window.GetWindow(this) };
+            if (dlg.ShowDialog() != true) return;
+
+            if (dlg.Action == "wake")
+            {
+                Wake(wakeable, offline.Count - wakeable.Count);
+                return;
+            }
+            string title = dlg.Action == "power.shutdown" ? "Wyłączanie"
+                : dlg.Action == "power.restart" ? "Ponowne uruchomienie"
+                : dlg.Action == "power.logoff" ? "Wylogowanie" : "Anulowanie";
+            await RunAsync(dlg.Action == "power.logoff" ? loggedIn : online, title, new Dictionary<string, object>
+            {
+                ["op"] = dlg.Action, ["delay"] = dlg.Delay, ["message"] = dlg.Message,
+            });
+        }
+
+        private void Wake_Click(object sender, RoutedEventArgs e) =>
+            Wake(new List<Station> { (Station)((MenuItem)sender).Tag }, 0);
+
+        /// <summary>Wysyła „magiczny pakiet” – komputer zgłosi się sam przy najbliższym sprawdzaniu stanu.</summary>
+        private void Wake(List<Station> stations, int withoutMac)
+        {
+            var sent = stations.Where(s => WakeOnLan.Send(s.Mac, s.Address)).ToList();
+            string text = sent.Count > 0
+                ? $"Wysłano sygnał włączenia do: {string.Join(", ", sent.Select(s => s.Name))}.\n\n" +
+                  "Komputer zwykle zgłasza się jako włączony po 1–2 minutach. Jeśli któryś się nie włączy, w jego BIOS/UEFI " +
+                  "trzeba włączyć opcję „Wake on LAN” (bywa nazwana „Power On by PCI-E” lub „Resume by LAN”). " +
+                  "Agent sam ustawia resztę w Windows (karta sieciowa, wyłączone szybkie uruchamianie)."
+                : "Nie wysłano żadnego sygnału.";
+            if (withoutMac > 0)
+                text += $"\n\n{withoutMac} {UiHelpers.Plural(withoutMac, "komputer nie łączył", "komputery nie łączyły", "komputerów nie łączyło")} " +
+                        "się jeszcze z tą wersją konsoli – nie znam ich adresu MAC (konsola zapisze go, gdy komputer będzie włączony).";
+            MessageDialog.Show(Window.GetWindow(this), sent.Count > 0 ? DialogKind.Info : DialogKind.Warning, "Włączanie", text);
+        }
+
+        // ---------- Pliki ----------
+
+        private void SendFiles_Click(object sender, RoutedEventArgs e)
+        {
+            var targets = Targets(sender);
+            var online = targets.Where(s => s.IsOnline).ToList();
+            if (online.Count == 0)
+            {
+                MessageDialog.Warning(Window.GetWindow(this), "Żaden z zaznaczonych komputerów nie jest teraz włączony.");
+                return;
+            }
+            new RemoteSendWindow(online, targets.Count - online.Count) { Owner = Window.GetWindow(this) }.ShowDialog();
+        }
+
+        private void Collect_Click(object sender, RoutedEventArgs e)
+        {
+            var targets = Targets(sender);
+            var online = targets.Where(s => s.IsOnline).ToList();
+            if (online.Count == 0)
+            {
+                MessageDialog.Warning(Window.GetWindow(this), "Żaden z zaznaczonych komputerów nie jest teraz włączony.");
+                return;
+            }
+            if (online.All(s => s.User == null))
+            {
+                MessageDialog.Warning(Window.GetWindow(this), "Na zaznaczonych komputerach nikt nie jest zalogowany – nie ma komu oddać pracy.");
+                return;
+            }
+            // Bez ShowDialog: zbieranie trwa kilka minut, a w tym czasie można korzystać z konsoli.
+            new CollectWindow(online, targets.Count - online.Count, () => LabStore.Save(_stations))
+                { Owner = Window.GetWindow(this) }.Show();
+        }
+
+        // ---------- Logowanie ----------
+
+        private async void Logon_Click(object sender, RoutedEventArgs e)
+        {
+            var targets = Targets(sender);
+            var online = targets.Where(s => s.IsOnline).ToList();
+            if (online.Count == 0)
+            {
+                MessageDialog.Warning(Window.GetWindow(this), "Żaden z zaznaczonych komputerów nie jest teraz włączony.");
+                return;
+            }
+            var dlg = new RemoteLogonWindow(online, targets.Count - online.Count) { Owner = Window.GetWindow(this) };
+            if (dlg.ShowDialog() != true) return;
+            LabStore.Save(_stations); // zapamiętuje samą nazwę konta
+            await RunAsync(online, "Logowanie", new Dictionary<string, object>
+            {
+                ["op"] = "session.logon", ["user"] = dlg.UserName, ["password"] = dlg.Password,
+            });
+        }
+
+        // ---------- Menu „Strony WWW” na pasku ----------
+
+        private void WebMenu_Click(object sender, RoutedEventArgs e)
+        {
+            var menu = WebButton.ContextMenu;
+            menu.PlacementTarget = WebButton;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+            menu.IsOpen = true;
+        }
+
+        private void Files_Click(object sender, RoutedEventArgs e)
+        {
+            var st = (sender as MenuItem)?.Tag as Station ?? Selected().FirstOrDefault();
+            if (st == null) return;
+            if (!st.IsOnline)
+            {
+                MessageDialog.Warning(Window.GetWindow(this), $"Komputer {st.Name} jest teraz niedostępny – pliki można przeglądać tylko na włączonym komputerze.");
+                return;
+            }
+            new FileManagerWindow(st) { Owner = Window.GetWindow(this) }.Show();
+        }
+
+        // ---------- Instalator ----------
+
+        private void Installer_Click(object sender, RoutedEventArgs e)
+        {
+            new AgentInstallerWindow { Owner = Window.GetWindow(this) }.ShowDialog();
+            UpdateInstallerButton();
+        }
+
+        /// <summary>Przycisk w nagłówku pokazuje, że link do instalatora jest aktywny.</summary>
+        private void UpdateInstallerButton()
+        {
+            bool on = AgentDownloadServer.IsRunning;
+            InstallerText.Text = on ? "Instalator: link aktywny" : "Instalator agenta";
+            InstallerDot.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private async void UninstallAgent_Click(object sender, RoutedEventArgs e)
+        {
+            var st = (Station)((MenuItem)sender).Tag;
+            if (!MessageDialog.Confirm(Window.GetWindow(this), "Odinstalować agenta?",
+                    $"Agent zostanie usunięty z komputera {st.Name}, a wszystkie blokady Strażnika na tym komputerze " +
+                    "(strony, tapeta, ekran, motyw, pasek zadań, programy) zostaną zdjęte. Komputer zniknie z listy.\n\n" +
+                    "Ponowna instalacja wymaga uruchomienia instalatora na tym komputerze.",
+                    "Odinstaluj", danger: true)) return;
+
+            st.Busy = true; st.Changed();
+            var reply = await SendAsync(st, new Dictionary<string, object> { ["op"] = "agent.uninstall" });
+            st.Busy = false;
+            if (reply.State == StationState.Online && reply.Ok)
+            {
+                _stations.Remove(st);
+                LabStore.Save(_stations);
+                UpdateCounts();
+                MessageDialog.Show(Window.GetWindow(this), DialogKind.Info, "Odinstalowanie agenta",
+                    $"Komputer {st.Name} usuwa agenta i zdejmuje blokady (potrwa to kilka sekund).");
+            }
+            else
+            {
+                st.Apply(reply);
+                MessageDialog.Error(Window.GetWindow(this), $"{st.Name}: {reply.Error ?? "agent nie przyjął polecenia."}");
+            }
+        }
+    }
+}
