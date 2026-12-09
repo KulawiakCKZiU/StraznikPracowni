@@ -35,6 +35,7 @@ namespace StraznikPracowni
         public long UptimeSeconds;
         public int Cpu, Ram;
         public bool WebBlocked, WallpaperLocked, ScreenLocked;
+        public bool SessionLocked;    // ekran blokady Windows (np. po bezczynności)
         public string Wallpaper;
         public List<string> WebAllowed = new List<string>();
         public bool Busy; // trwa wykonywanie polecenia
@@ -80,6 +81,7 @@ namespace StraznikPracowni
             Wallpaper = d.Str("wallpaper");
             WallpaperLocked = d.Bool("wallpaperLocked");
             ScreenLocked = d.Bool("screenLocked");
+            SessionLocked = d.Bool("sessionLocked");
         }
 
         // ---------- Do wyświetlenia na kafelku ----------
@@ -114,7 +116,7 @@ namespace StraznikPracowni
             : Brushes2.Pink;
 
         public string UserText =>
-            State == StationState.Online ? (User != null ? User : "nikt nie jest zalogowany")
+            State == StationState.Online ? (User != null ? User + (SessionLocked ? " · ekran blokady Windows" : "") : "nikt nie jest zalogowany")
             : State == StationState.Offline ? (LastSeen is DateTime t ? "ostatnio: " + FormatWhen(t) : "jeszcze nie połączono")
             : State == StationState.Unknown ? "łączenie…"
             : Error ?? "";

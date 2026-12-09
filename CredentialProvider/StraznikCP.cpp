@@ -4,6 +4,7 @@
 // nie pokazuje żadnego kafelka. Agent Strażnika (usługa, konto systemowe) łączy się z lokalnym potokiem
 // \\.\pipe\StraznikPracowniLogon (dostęp ma tylko konto SYSTEM) i przekazuje konto + hasło. Wtedy dostawca
 // zgłasza jeden kafelek z „automatycznym logowaniem” – Windows od razu loguje wskazane konto.
+// Działa też na ekranie blokady (sesja zablokowana po bezczynności) – wtedy odblokowuje sesję tego konta.
 // Hasło jest trzymane w pamięci najwyżej 60 s i zerowane zaraz po przekazaniu Windowsowi.
 //
 // Kompilacja: build.cmd (MSVC x64). Wynik: StraznikCP.dll – wbudowywany w StraznikPracowni.exe.
@@ -102,7 +103,7 @@ struct Pending
 // ---------- Serializacja poświadczeń (KERB_INTERACTIVE_UNLOCK_LOGON, jak w przykładach Microsoftu) ----------
 
 static HRESULT PackLogon(const std::wstring& domain, const std::wstring& user, const std::wstring& password,
-                         BYTE** outBuffer, DWORD* outSize)
+                         bool unlock, BYTE** outBuffer, DWORD* outSize)
 {
     USHORT cbDomain = (USHORT)(domain.size() * sizeof(wchar_t));
     USHORT cbUser = (USHORT)(user.size() * sizeof(wchar_t));
@@ -115,7 +116,7 @@ static HRESULT PackLogon(const std::wstring& domain, const std::wstring& user, c
 
     auto* kiul = reinterpret_cast<KERB_INTERACTIVE_UNLOCK_LOGON*>(buffer);
     KERB_INTERACTIVE_LOGON* kil = &kiul->Logon;
-    kil->MessageType = KerbInteractiveLogon;
+    kil->MessageType = unlock ? KerbWorkstationUnlockLogon : KerbInteractiveLogon;
 
     // Napisy leżą za strukturą; w polach Buffer zapisujemy przesunięcia względem początku bufora.
     BYTE* p = buffer + sizeof(KERB_INTERACTIVE_UNLOCK_LOGON);
@@ -155,6 +156,7 @@ class Credential : public ICredentialProviderCredential
 {
 public:
     explicit Credential(std::shared_ptr<Pending> pending) : _refs(1), _pending(std::move(pending)) { DllAddRef(); }
+    bool unlock = false; // ekran blokady (CPUS_UNLOCK_WORKSTATION)
     ~Credential() { DllRelease(); }
 
     IFACEMETHODIMP_(ULONG) AddRef() override { return InterlockedIncrement(&_refs); }
@@ -242,7 +244,7 @@ public:
 
         BYTE* buffer = nullptr;
         DWORD size = 0;
-        HRESULT hr = PackLogon(computer, user, secret, &buffer, &size);
+        HRESULT hr = PackLogon(computer, user, secret, unlock, &buffer, &size);
         Wipe(password);
         Wipe(secret);
         if (FAILED(hr)) return hr;
@@ -302,11 +304,12 @@ public:
 
     IFACEMETHODIMP SetUsageScenario(CREDENTIAL_PROVIDER_USAGE_SCENARIO scenario, DWORD) override
     {
-        // Tylko zwykły ekran logowania. Odblokowanie, „Uruchom jako” itp. – bez nas.
-        if (scenario != CPUS_LOGON) return E_NOTIMPL;
+        // Ekran logowania i ekran blokady. „Uruchom jako”, zmiana hasła itp. – bez nas.
+        if (scenario != CPUS_LOGON && scenario != CPUS_UNLOCK_WORKSTATION) return E_NOTIMPL;
         if (!_pending) return E_OUTOFMEMORY;
         if (!_credential) _credential = new (std::nothrow) Credential(_pending);
         if (!_credential) return E_OUTOFMEMORY;
+        _credential->unlock = scenario == CPUS_UNLOCK_WORKSTATION;
         StartListening();
         return S_OK;
     }

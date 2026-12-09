@@ -160,6 +160,7 @@ namespace StraznikPracowni
                 ["protocol"] = LabProtocol.Version,
                 ["build"] = BuildInfo.Stamp,
                 ["user"] = LoggedOnUser(),
+                ["sessionLocked"] = SessionLocked(),
                 ["os"] = snap.OsName,
                 ["ip"] = snap.IpAddress,
                 ["mac"] = snap.MacAddress,
@@ -194,7 +195,27 @@ namespace StraznikPracowni
             catch { return null; }
         }
 
-        private const int WtsUserName = 5;
+        /// <summary>Czy sesja przy monitorze jest zablokowana (ekran blokady Windows, np. po bezczynności).</summary>
+        public static bool SessionLocked()
+        {
+            try
+            {
+                uint session = WTSGetActiveConsoleSessionId();
+                if (session == 0xFFFFFFFF) return false;
+                if (!WTSQuerySessionInformation(IntPtr.Zero, session, WtsSessionInfoEx, out IntPtr buffer, out uint bytes)) return false;
+                try
+                {
+                    // WTSINFOEXW: Level (4 B), unia wyrównana do 8 B (ma pola LARGE_INTEGER) – od offsetu 8:
+                    // SessionId, SessionState, SessionFlags (WTS_SESSIONSTATE_LOCK = 0, UNLOCK = 1)
+                    if (bytes < 20 || Marshal.ReadInt32(buffer) != 1) return false;
+                    return Marshal.ReadInt32(buffer, 16) == 0;
+                }
+                finally { WTSFreeMemory(buffer); }
+            }
+            catch { return false; }
+        }
+
+        private const int WtsUserName = 5, WtsSessionInfoEx = 25;
 
         [DllImport("kernel32.dll")]
         private static extern uint WTSGetActiveConsoleSessionId();

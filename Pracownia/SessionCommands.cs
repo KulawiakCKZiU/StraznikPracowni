@@ -55,7 +55,11 @@ namespace StraznikPracowni
         {
             string current = AgentCommands.LoggedOnUser();
             if (string.Equals(current, user, StringComparison.OrdinalIgnoreCase))
-                return Ok(null, warning: "konto " + user + " jest już zalogowane");
+            {
+                // To konto już pracuje, ale Windows mógł zablokować ekran (bezczynność) – wtedy odblokowujemy.
+                if (!AgentCommands.SessionLocked()) return Ok(null, warning: "konto " + user + " jest już zalogowane");
+                return Unlock(user, password, remote);
+            }
 
             AgentLog.Write($"{remote}: logowanie na konto {user}" + (current != null ? $" (wylogowanie {current})" : ""));
 
@@ -99,6 +103,37 @@ namespace StraznikPracowni
             }
             AgentLog.Write("Logowanie: zalogowano " + user);
             return Ok(new Dictionary<string, object> { ["action"] = current != null ? "logoff" : "logon" });
+        }
+
+        /// <summary>Odblokowanie zablokowanej sesji tego samego konta (ekran blokady).</summary>
+        private static Dictionary<string, object> Unlock(string user, string password, string remote)
+        {
+            AgentLog.Write($"{remote}: odblokowanie konta {user}");
+            bool Unlocked() => !AgentCommands.SessionLocked();
+            if (CredentialProviderSetup.SendLogon(user, password, TimeSpan.FromSeconds(10)))
+            {
+                if (WaitFor(Unlocked, TimeSpan.FromSeconds(20)))
+                {
+                    AgentLog.Write("Logowanie: odblokowano " + user + " (dostawca poświadczeń)");
+                    return Ok(new Dictionary<string, object> { ["action"] = "unlock", ["method"] = "provider" });
+                }
+                AgentLog.Write("Logowanie: dostawca przyjął dane, ale sesja się nie odblokowała – próba wpisania na ekranie");
+            }
+            else AgentLog.Write("Logowanie: dostawca poświadczeń niedostępny na ekranie blokady – wpisywanie na ekranie");
+
+            string result = RunInputHelper(user, FullName(user), password, out string diagnostics);
+            if (!result.StartsWith("OK"))
+            {
+                AgentLog.Write("Logowanie (odblokowanie): " + result + (diagnostics.Length > 0 ? Environment.NewLine + "Ekran blokady:" + Environment.NewLine + diagnostics : ""));
+                return Fail(result.StartsWith("ERR ") ? result.Substring(4) : result);
+            }
+            if (!WaitFor(Unlocked, TimeSpan.FromSeconds(25)))
+            {
+                AgentLog.Write("Logowanie: hasło wpisane, ale sesja " + user + " nie odblokowała się w ciągu 25 s");
+                return Fail("Hasło zostało wpisane, ale Windows nie odblokował ekranu – sprawdź ekran komputera.");
+            }
+            AgentLog.Write("Logowanie: odblokowano " + user);
+            return Ok(new Dictionary<string, object> { ["action"] = "unlock" });
         }
 
         private static bool WaitFor(Func<bool> condition, TimeSpan timeout)

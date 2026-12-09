@@ -122,4 +122,9 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    bo przy zablokowanej myszy Windows sam nie odświeża kształtu). Pasek akcji: „Pliki ▾” (Wyślij pliki… / Zbierz
    prace…) zamiast dwóch przycisków; „Przeglądaj pliki” tylko w menu PPM kafelka. Menu PPM pogrupowane w podmenu:
    Blokada ekranu ▸, WWW ▸, Pliki ▸ (wyślij / zbierz / przeglądaj), Zarządzaj ▸ (usuń z listy, odinstaluj agenta).
+   ✅ 2.11.1 przetestowane, commit 02366f0.
+   🧪 2.11.2: „Zaloguj…” odblokowuje też ekran blokady Windows (sesja tego samego konta zablokowana po bezczynności –
+   wcześniej agent odpowiadał „już zalogowane” i nic nie robił). Dostawca poświadczeń obsługuje CPUS_UNLOCK_WORKSTATION
+   (KerbWorkstationUnlockLogon); agent sprawdza blokadę przez WTSSessionInfoEx (SessionFlags 0 = zablokowana),
+   status „sessionLocked”, na kafelku „Foto · ekran blokady Windows”. Zapas: wpisywanie hasła na ekranie.
 5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali, tryby (Lekcja/Sprawdzian/Wolne), harmonogram.
