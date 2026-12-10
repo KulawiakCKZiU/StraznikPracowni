@@ -2462,6 +2462,13 @@ static void ApplyDisplay()
     }
 }
 
+// Przygotowanie okna i dekodera trwa (karta graficzna, ~0,2–1 s). Robimy to w osobnym wątku, a wątek czytający
+// w tym czasie odbiera dalej i wyrzuca klatki – kolejka w agencie się nie zapycha. Gdy gotowe: prośba o klatkę
+// kluczową i obraz od niej.
+static std::atomic<int> g_dispInit{ 0 };     // 0 = trzeba przygotować, 1 = w toku, 2 = gotowe
+static std::atomic<bool> g_dispWaitKey{ false };
+static std::atomic<double> g_dispInitRetry{ 0 };
+
 static void DisplayReader()
 {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -2482,18 +2489,41 @@ static void DisplayReader()
                 g_dispBlock = data[1] != 0;
                 g_dispMessage = Wide(std::string((const char*)data.data() + 2, data.size() - 2));
             }
-            if ((g_dispMode == 2 || g_dispMode == 3) && old != 2 && old != 3) RequestKeyframe(); // obraz od pierwszej pełnej klatki
+            if ((g_dispMode == 2 || g_dispMode == 3) && old != 2 && old != 3)
+            {
+                g_dispWaitKey = true; // obraz od pierwszej pełnej klatki
+                RequestKeyframe();
+            }
             PostMessageW(g_lockWnd, WM_APP_DISPLAY, 0, 0);
         }
         else if (type == PkVideo && data.size() > sizeof(FrameHeader))
         {
             FrameHeader fh;
             memcpy(&fh, data.data(), sizeof(fh));
-            if (!g_v.dec.dec || (int)fh.width != g_v.w || (int)fh.height != g_v.h)
+            int state = g_dispInit.load();
+            if (state == 2 && ((int)fh.width != g_v.w || (int)fh.height != g_v.h)) { g_dispInit = state = 0; } // zmieniono rozdzielczość
+            if (state != 2)
             {
-                if (g_v.dec.dec) { SetWindowTextW(g_v.wnd, L"Ekran nauczyciela – zmieniono rozdzielczość"); }
-                g_v.w = (int)fh.width; g_v.h = (int)fh.height;
-                if (!InitDecoding()) continue;
+                if (state == 0 && NowMs() >= g_dispInitRetry)
+                {
+                    g_dispInit = 1;
+                    g_v.w = (int)fh.width; g_v.h = (int)fh.height;
+                    std::thread([]
+                    {
+                        CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                        bool ok = InitDecoding();
+                        if (!ok) g_dispInitRetry = NowMs() + 2000;
+                        g_dispWaitKey = true;
+                        g_dispInit = ok ? 2 : 0;
+                        if (ok) RequestKeyframe();
+                    }).detach();
+                }
+                continue; // przygotowanie w toku – klatkę wyrzucamy
+            }
+            if (g_dispWaitKey)
+            {
+                if (!(fh.flags & 1)) continue; // czekamy na klatkę kluczową
+                g_dispWaitKey = false;
             }
             DecodeAndShow(data.data() + sizeof(FrameHeader), (DWORD)(data.size() - sizeof(FrameHeader)), ShouldShow(in));
         }
@@ -2543,52 +2573,22 @@ static int RunDisplay()
 }
 
 // Test opóźnienia dekodera: pakiety VIDEO na stdin, na stdout PkInfo "F" po każdej zdekodowanej klatce.
-// Jeden zrzut ekranu głównego jako JPEG (1/4 rozdzielczości, np. 480x270) na wyjście – podgląd na kafelku konsoli.
-static int RunSnap()
+// ---------- Zrzuty ekranu jako JPEG (kafelki w konsoli) ----------
+
+enum : uint8_t { PkJpeg = 12 };
+
+// Piksele BGRA (w x h) -> JPEG.
+static bool EncodePixels(int w, int h, std::vector<BYTE>& pixels, std::vector<BYTE>& out)
 {
-    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    Capture cap;
-    cap.shift = 2;
-    std::string error;
-    if (!cap.Init(error)) return 2;
-
-    // Pierwsza klatka po DuplicateOutput zawiera cały obraz pulpitu; czekamy na nią najwyżej ~1,5 s.
-    bool got = false;
-    for (int attempt = 0; attempt < 3 && !got; attempt++)
-    {
-        DXGI_OUTDUPL_FRAME_INFO fi;
-        IDXGIResource* res = nullptr;
-        HRESULT hr = cap.dup->AcquireNextFrame(500, &fi, &res);
-        if (hr == DXGI_ERROR_WAIT_TIMEOUT) continue;
-        if (FAILED(hr)) return 3;
-        ID3D11Texture2D* tex = nullptr;
-        if (fi.LastPresentTime.QuadPart != 0 && SUCCEEDED(res->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&tex)))
-        {
-            cap.Grab(tex);
-            tex->Release();
-            got = true;
-        }
-        res->Release();
-        cap.dup->ReleaseFrame();
-    }
-    if (!got) return 4;
-
-    D3D11_MAPPED_SUBRESOURCE m;
-    if (FAILED(cap.ctx->Map(cap.staging, 0, D3D11_MAP_READ, 0, &m))) return 5;
-    std::vector<BYTE> pixels((size_t)cap.h * cap.w * 4);
-    for (int y = 0; y < cap.h; y++)
-        memcpy(&pixels[(size_t)y * cap.w * 4], (const BYTE*)m.pData + (size_t)y * m.RowPitch, (size_t)cap.w * 4);
-    cap.ctx->Unmap(cap.staging, 0);
-
     IWICImagingFactory* wic = nullptr;
     IWICBitmap* bmp = nullptr;
     IStream* stream = nullptr;
     IWICBitmapEncoder* enc = nullptr;
     IWICBitmapFrameEncode* frame = nullptr;
     IPropertyBag2* props = nullptr;
-    int rc = 6;
+    bool ok = false;
     if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))) &&
-        SUCCEEDED(wic->CreateBitmapFromMemory(cap.w, cap.h, GUID_WICPixelFormat32bppBGRA, cap.w * 4, (UINT)pixels.size(), pixels.data(), &bmp)) &&
+        SUCCEEDED(wic->CreateBitmapFromMemory(w, h, GUID_WICPixelFormat32bppBGRA, w * 4, (UINT)pixels.size(), pixels.data(), &bmp)) &&
         SUCCEEDED(CreateStreamOnHGlobal(nullptr, TRUE, &stream)) &&
         SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatJpeg, nullptr, &enc)) &&
         SUCCEEDED(enc->Initialize(stream, WICBitmapEncoderNoCache)) &&
@@ -2599,23 +2599,148 @@ static int RunSnap()
         VARIANT v; VariantInit(&v); v.vt = VT_R4; v.fltVal = 0.72f;
         props->Write(1, &opt, &v);
         WICPixelFormatGUID fmt = GUID_WICPixelFormat24bppBGR;
-        if (SUCCEEDED(frame->Initialize(props)) && SUCCEEDED(frame->SetSize(cap.w, cap.h)) && SUCCEEDED(frame->SetPixelFormat(&fmt)) &&
-            SUCCEEDED(frame->WriteSource(bmp, nullptr)) && SUCCEEDED(frame->Commit()) && SUCCEEDED(enc->Commit()))
+        HGLOBAL mem = nullptr;
+        if (SUCCEEDED(frame->Initialize(props)) && SUCCEEDED(frame->SetSize(w, h)) && SUCCEEDED(frame->SetPixelFormat(&fmt)) &&
+            SUCCEEDED(frame->WriteSource(bmp, nullptr)) && SUCCEEDED(frame->Commit()) && SUCCEEDED(enc->Commit()) &&
+            SUCCEEDED(GetHGlobalFromStream(stream, &mem)))
         {
-            HGLOBAL mem = nullptr;
-            if (SUCCEEDED(GetHGlobalFromStream(stream, &mem)))
-            {
-                STATSTG st = {};
-                stream->Stat(&st, STATFLAG_NONAME);
-                const void* data = GlobalLock(mem);
-                rc = WriteAll(GetStdHandle(STD_OUTPUT_HANDLE), data, (DWORD)st.cbSize.QuadPart) ? 0 : 7;
-                GlobalUnlock(mem);
-            }
+            STATSTG st = {};
+            stream->Stat(&st, STATFLAG_NONAME);
+            const BYTE* data = (const BYTE*)GlobalLock(mem);
+            out.assign(data, data + (size_t)st.cbSize.QuadPart);
+            GlobalUnlock(mem);
+            ok = !out.empty();
         }
     }
     SafeRelease(props); SafeRelease(frame); SafeRelease(enc); SafeRelease(stream); SafeRelease(bmp); SafeRelease(wic);
-    cap.Release();
-    return rc;
+    return ok;
+}
+
+// Zawartość tekstury pośredniej (już zmniejszonej na karcie) -> JPEG.
+static bool EncodeJpeg(Capture& cap, std::vector<BYTE>& out)
+{
+    D3D11_MAPPED_SUBRESOURCE m;
+    if (FAILED(cap.ctx->Map(cap.staging, 0, D3D11_MAP_READ, 0, &m))) return false;
+    std::vector<BYTE> pixels((size_t)cap.h * cap.w * 4);
+    for (int y = 0; y < cap.h; y++)
+        memcpy(&pixels[(size_t)y * cap.w * 4], (const BYTE*)m.pData + (size_t)y * m.RowPitch, (size_t)cap.w * 4);
+    cap.ctx->Unmap(cap.staging, 0);
+    return EncodePixels(cap.w, cap.h, pixels, out);
+}
+
+// Zapas: zrzut przez GDI (ekran główny, zmniejszony do 1/4). Duplikacja ekranu nie daje obrazu, dopóki na
+// nieruchomym ekranie nic się nie zmieni – GDI daje go zawsze (także na ekranie blokady: wątek jest na pulpicie aktywnym).
+static bool GdiJpeg(std::vector<BYTE>& out)
+{
+    int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
+    int w = (sw / 4) & ~1, h = (sh / 4) & ~1;
+    if (w <= 0 || h <= 0) return false;
+    HDC scr = GetDC(nullptr);
+    if (!scr) return false;
+    HDC mem = CreateCompatibleDC(scr);
+    BITMAPINFO bi = {};
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+    bi.bmiHeader.biWidth = w; bi.bmiHeader.biHeight = -h; bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr;
+    HBITMAP bmp = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    bool ok = false;
+    if (mem && bmp)
+    {
+        HGDIOBJ old = SelectObject(mem, bmp);
+        SetStretchBltMode(mem, HALFTONE);
+        SetBrushOrgEx(mem, 0, 0, nullptr);
+        if (StretchBlt(mem, 0, 0, w, h, scr, 0, 0, sw, sh, SRCCOPY | CAPTUREBLT))
+        {
+            GdiFlush();
+            std::vector<BYTE> pixels((const BYTE*)bits, (const BYTE*)bits + (size_t)w * h * 4);
+            ok = EncodePixels(w, h, pixels, out);
+        }
+        SelectObject(mem, old);
+    }
+    if (bmp) DeleteObject(bmp);
+    if (mem) DeleteDC(mem);
+    ReleaseDC(nullptr, scr);
+    return ok;
+}
+
+// Pobiera najnowszy obraz pulpitu, jeśli się zmienił (true = jest nowy obraz w teksturze pośredniej).
+// Duplikacja ekranu nie kolejkuje klatek – po przerwie dostajemy od razu aktualny stan.
+static HRESULT GrabIfChanged(Capture& cap, UINT timeoutMs, bool& got)
+{
+    got = false;
+    DXGI_OUTDUPL_FRAME_INFO fi;
+    IDXGIResource* res = nullptr;
+    HRESULT hr = cap.dup->AcquireNextFrame(timeoutMs, &fi, &res);
+    if (hr == DXGI_ERROR_WAIT_TIMEOUT) return S_OK;
+    if (FAILED(hr)) return hr;
+    ID3D11Texture2D* tex = nullptr;
+    // Sam ruch kursora (LastPresentTime == 0) pomijamy – zrzut jest bez kursora (a taka klatka bywa pusta).
+    if (fi.LastPresentTime.QuadPart != 0 && SUCCEEDED(res->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&tex)))
+    {
+        cap.Grab(tex);
+        tex->Release();
+        got = true;
+    }
+    res->Release();
+    cap.dup->ReleaseFrame();
+    return S_OK;
+}
+
+// „snap” – jeden zrzut (JPEG ~480x270) na wyjście i koniec.
+// „snap loop N” – działa do zamknięcia wejścia: co N ms sprawdza ekran i wysyła pakiet PkJpeg tylko wtedy, gdy obraz się zmienił.
+static int RunSnap(int loopMs)
+{
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); // GDI: prawdziwe piksele ekranu
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (loopMs > 0)
+    {
+        g_out = out;
+        HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+        std::thread([in]
+        {
+            uint8_t type; std::vector<BYTE> data; bool first = true;
+            while (ReadPacket(in, type, data, &first)) {}
+            ExitProcess(0); // agent zamknął połączenie
+        }).detach();
+    }
+
+    Capture cap;
+    cap.shift = 2;
+    std::string error;
+    std::vector<BYTE> jpeg;
+    if (loopMs <= 0)
+    {
+        if (!cap.Init(error)) return 2;
+        // Pierwsza klatka po DuplicateOutput zawiera cały obraz pulpitu; czekamy na nią najwyżej ~1,5 s.
+        bool got = false;
+        if (FAILED(GrabIfChanged(cap, 300, got))) return 3;
+        if (got ? !EncodeJpeg(cap, jpeg) : !GdiJpeg(jpeg)) return 6; // nieruchomy ekran – zrzut przez GDI
+        int rc = WriteAll(out, jpeg.data(), (DWORD)jpeg.size()) ? 0 : 7;
+        cap.Release();
+        return rc;
+    }
+
+    bool ready = false, fresh = false;
+    for (;;)
+    {
+        if (!ready)
+        {
+            // Pulpit ucznia, ekran blokady albo okno UAC – po zmianie pulpitu duplikację trzeba otworzyć od nowa.
+            ready = fresh = cap.Init(error);
+            if (!ready) { Sleep(1000); continue; }
+        }
+        double start = NowMs();
+        bool got = false;
+        HRESULT hr = GrabIfChanged(cap, fresh ? 300 : 0, got);
+        if (FAILED(hr)) { ready = false; cap.Release(); Sleep(200); continue; } // np. DXGI_ERROR_ACCESS_LOST
+        // Zaraz po otwarciu (start, zmiana pulpitu) obraz wysyłamy zawsze – przy nieruchomym ekranie przez GDI.
+        if (got ? EncodeJpeg(cap, jpeg) : fresh && GdiJpeg(jpeg)) SendPacket(PkJpeg, jpeg.data(), (DWORD)jpeg.size());
+        fresh = false;
+        double spent = NowMs() - start;
+        if (spent < loopMs) Sleep((DWORD)(loopMs - spent));
+    }
 }
 
 static int RunDecodeTest()
@@ -2659,7 +2784,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         return RunViewer(argc >= 3 ? argv[2] : L"Podgląd", argc >= 4 && wcscmp(argv[3], L"control") == 0);
     if (argc >= 2 && wcscmp(argv[1], L"display") == 0) return RunDisplay();
     if (argc >= 2 && wcscmp(argv[1], L"dectest") == 0) return RunDecodeTest();
-    if (argc >= 2 && wcscmp(argv[1], L"snap") == 0) return RunSnap();
+    if (argc >= 2 && wcscmp(argv[1], L"snap") == 0)
+        return RunSnap(argc >= 4 && wcscmp(argv[2], L"loop") == 0 ? std::max(100, _wtoi(argv[3])) : 0);
     if (argc >= 2 && wcscmp(argv[1], L"wall") == 0) return RunWall(argc >= 3 ? argv[2] : L"Podgląd pracowni");
     MessageBoxW(nullptr, L"Ten program uruchamia Strażnik Pracowni.", L"Strażnik Pracowni", MB_ICONINFORMATION);
     return 0;

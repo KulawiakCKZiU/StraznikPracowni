@@ -20,7 +20,7 @@ namespace StraznikPracowni
     /// </summary>
     internal static class ScreenProtocol
     {
-        public const byte Video = 1, Ping = 2, Pong = 3, Info = 4, Stat = 5, KeyFrame = 6, Input = 7, Display = 11;
+        public const byte Video = 1, Ping = 2, Pong = 3, Info = 4, Stat = 5, KeyFrame = 6, Input = 7, Display = 11, Jpeg = 12;
         public const string Op = "screen.stream", ShowOp = "screen.show";
 
         /// <summary>Czyta jeden pakiet; null = koniec strumienia.</summary>
@@ -107,18 +107,23 @@ namespace StraznikPracowni
             client.NoDelay = true;
             client.ReceiveTimeout = 15000; // konsola wysyła PING co sekundę
             Helper helper;
+            // mode "snaps" = obrazki JPEG do kafelków konsoli (480×270, tylko gdy ekran się zmienił, najwyżej co „interval” ms)
+            bool snaps = request.Str("mode") == "snaps";
+            string what = snaps ? "Obrazki ekranu" : "Podgląd ekranu";
             try
             {
                 string exe = HelperExe();
                 // mode "thumb" = miniatura do podglądu całej pracowni (480×270, do 10 kl/s)
-                helper = Helper.Start(exe, "capture" + (request.Str("encoder") == "hw" ? " hw" : "") + (request.Str("mode") == "thumb" ? " thumb" : ""));
+                helper = snaps
+                    ? Helper.Start(exe, "snap loop " + Math.Max(250, Math.Min(10000, request.Long("interval") > 0 ? request.Long("interval") : 1000)))
+                    : Helper.Start(exe, "capture" + (request.Str("encoder") == "hw" ? " hw" : "") + (request.Str("mode") == "thumb" ? " thumb" : ""));
             }
             catch (Exception ex)
             {
                 LabProtocol.Write(ssl, new Dictionary<string, object> { ["ok"] = false, ["error"] = "Nie udało się uruchomić podglądu: " + ex.Message });
                 return;
             }
-            AgentLog.Write($"Podgląd ekranu: start ({remote})");
+            AgentLog.Write($"{what}: start ({remote})");
             var writeLock = new object();
             using (helper)
             {
@@ -163,7 +168,7 @@ namespace StraznikPracowni
                 }
                 catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException || ex is SocketException) { }
             }
-            AgentLog.Write($"Podgląd ekranu: koniec ({remote})");
+            AgentLog.Write($"{what}: koniec ({remote})");
         }
 
         /// <summary>

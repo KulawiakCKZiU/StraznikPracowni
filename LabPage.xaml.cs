@@ -21,8 +21,12 @@ namespace StraznikPracowni
         private readonly ObservableCollection<Station> _stations = new ObservableCollection<Station>();
         private readonly DispatcherTimer _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
 
-        // Podgląd ekranów na dużych kafelkach: zrzut co kilka sekund z każdego włączonego komputera.
+        // Obrazy ekranów na kafelkach: z agentem 2.14.2+ stałe połączenie (obrazek, gdy ekran się zmienił, najwyżej co 1 s),
+        // ze starszym – zrzut co kilka sekund. Zegar pilnuje połączeń (start, ponowienie, zatrzymanie).
         private readonly DispatcherTimer _snapTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        private readonly Dictionary<Station, ScreenThumbs> _thumbs = new Dictionary<Station, ScreenThumbs>();
+        private readonly Dictionary<Station, DateTime> _thumbRetry = new Dictionary<Station, DateTime>();
+        private System.Security.Cryptography.X509Certificates.X509Certificate2 _thumbCert;
         private readonly HashSet<Station> _snapping = new HashSet<Station>();
         private readonly Dictionary<Station, DateTime> _snapPause = new Dictionary<Station, DateTime>();
         private bool _polling, _scanning, _started;
@@ -38,7 +42,7 @@ namespace StraznikPracowni
             IsVisibleChanged += (s, e) =>
             {
                 if (IsVisible) { _timer.Start(); _snapTimer.Start(); _ = PollAsync(scanIfDue: true); SnapAll(); }
-                else { _timer.Stop(); _snapTimer.Stop(); }
+                else { _timer.Stop(); _snapTimer.Stop(); StopThumbs(); }
             };
             _snapTimer.Tick += (s, e) => SnapAll();
             Loaded += (s, e) => { Start(); UpdateInstallerButton(); };
@@ -71,13 +75,57 @@ namespace StraznikPracowni
         private void SnapAll()
         {
             var window = Window.GetWindow(this);
-            if (!IsVisible || window == null || window.WindowState == WindowState.Minimized) return;
+            if (!IsVisible || window == null || window.WindowState == WindowState.Minimized) { StopThumbs(); return; }
+
+            // Połączenia z komputerami, które zniknęły z listy albo się wyłączyły.
+            foreach (var st in _thumbs.Keys.Where(s => !s.IsOnline || !_stations.Contains(s)).ToList())
+            {
+                _thumbs[st].Stop();
+                _thumbs.Remove(st);
+            }
+
             foreach (var st in _stations.Where(s => s.IsOnline).ToList())
             {
+                if (ScreenThumbs.Supported(st))
+                {
+                    if (_thumbs.TryGetValue(st, out var link))
+                    {
+                        if (link.Running) continue;
+                        _thumbs.Remove(st); // zerwane – ponowimy za chwilę
+                        _thumbRetry[st] = DateTime.Now.AddSeconds(link.Error != null ? 10 : 2);
+                    }
+                    if (_thumbRetry.TryGetValue(st, out var retry) && DateTime.Now < retry) continue;
+                    if (_thumbCert == null) _thumbCert = LabKeys.ConsoleCertificate();
+                    var station = st;
+                    _thumbs[st] = ScreenThumbs.Start(st, jpeg => ShowJpeg(station, jpeg), _thumbCert);
+                    continue;
+                }
                 if (_snapping.Contains(st)) continue;
                 if (_snapPause.TryGetValue(st, out var until) && DateTime.Now < until) continue;
                 _ = SnapAsync(st);
             }
+        }
+
+        private void StopThumbs()
+        {
+            foreach (var link in _thumbs.Values) link.Stop();
+            _thumbs.Clear();
+        }
+
+        /// <summary>Obrazek z połączenia (wątek w tle): dekodowanie tutaj, pokazanie w wątku okna.</summary>
+        private void ShowJpeg(Station st, byte[] jpeg)
+        {
+            try
+            {
+                var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                bmp.BeginInit();
+                bmp.StreamSource = new System.IO.MemoryStream(jpeg);
+                bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                bmp.EndInit();
+                bmp.Freeze();
+                Dispatcher.BeginInvoke(new Action(() => st.SetScreen(bmp)));
+            }
+            catch { }
         }
 
         private async Task SnapAsync(Station st)

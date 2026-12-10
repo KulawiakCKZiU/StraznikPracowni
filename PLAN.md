@@ -165,4 +165,9 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    i wyświetlanie tylko najnowszej klatki (gdy w potoku czekają następne – tylko dekodowanie). Powód: agent STANOWISKO1
    „pominięto 1043 klatek” w 36 s – programowe dekodowanie + kopia 3 MB/klatkę nie wyrabiały 60 kl/s (narastające
    opóźnienie, potem przeskok). Agent zapisuje w dzienniku, który dekoder zadziałał.
-5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali, tryby (Lekcja/Sprawdzian/Wolne), harmonogram.
+   ✅ 2.14.2: .gitattributes (LF w repo, CRLF na dysku). Kafelki: stałe połączenie screen.stream mode=snaps
+   (StraznikScreen „snap loop 1000”: JPEG tylko po zmianie ekranu, najwyżej 1/s; pierwszy obraz od razu – przy
+   nieruchomym ekranie przez GDI); agenci < 2.14.2 – jak dotąd screen.snap co 4 s. Prezentacja: przygotowanie okna
+   i dekodera w osobnym wątku, klatki w tym czasie wyrzucane, start od klatki kluczowej (bez zapchania kolejki agenta).
+5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali (wrócimy później); test zdalnych zakładek z 2.13.0 na stanowiskach.
+   ❌ Tryby sali (Lekcja/Sprawdzian/Wolne) i harmonogram – rezygnacja (decyzja 10.12.2026).

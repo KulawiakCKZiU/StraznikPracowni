@@ -1,0 +1,11 @@
+# Jedna zasada dla końców linii: w repozytorium LF, na dysku (Windows, Visual Studio) CRLF.
+* text=auto eol=crlf
+
+# Pliki binarne – bez żadnych zmian.
+*.exe binary
+*.dll binary
+*.ico binary
+*.png binary
+*.jpg binary
+*.ttf binary
+*.pfx binary
