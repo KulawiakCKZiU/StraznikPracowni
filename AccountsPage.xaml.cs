@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -16,11 +17,30 @@ namespace StraznikPracowni
 
         internal LocalAccount Account { get; }
 
+        /// <summary>Tryb zdalny: komputery, na których jest to konto, i liczba komputerów, które odpowiedziały.</summary>
+        internal List<Station> PresentOn { get; }
+        internal List<Station> Missing { get; }
+
         internal AccountItem(LocalAccount account) => Account = account;
+
+        internal AccountItem(LocalAccount account, List<Station> presentOn, List<Station> missing)
+        {
+            Account = account;
+            PresentOn = presentOn;
+            Missing = missing;
+        }
 
         public string Name => Account.Name;
         public string DisplayName => Account.Name + (Account.IsCurrentUser ? " (Ty)" : "");
-        public string Subtitle => Account.FullName.Length > 0 ? Account.FullName : TypeText;
+        public string Subtitle => (Account.FullName.Length > 0 ? Account.FullName : TypeText)
+            + (Missing != null && Missing.Count > 0 ? $" · na {PresentOn.Count} z {PresentOn.Count + Missing.Count}" : "");
+
+        public Visibility PresenceVisibility => PresentOn != null ? Visibility.Visible : Visibility.Collapsed;
+        public string PresenceText => PresentOn == null ? null
+            : Missing.Count == 0 ? $"Na wszystkich ({PresentOn.Count})"
+            : $"Na {PresentOn.Count} z {PresentOn.Count + Missing.Count} · brak na: {string.Join(", ", Missing.Select(s => s.Name))}";
+        public Brush PresenceBrush => (Brush)Application.Current.FindResource(
+            Missing != null && Missing.Count > 0 ? "OrangeBrush" : "TextBrush");
         public string FullNameText => Account.FullName.Length > 0 ? Account.FullName : "—";
         public string Initials => InitialsOf(Account.FullName.Length > 0 ? Account.FullName : Account.Name);
         public string TypeText => Account.IsAdmin ? "Administrator" : "Standardowe (uczeń)";
@@ -82,19 +102,31 @@ namespace StraznikPracowni
     public partial class AccountsPage : UserControl
     {
         private List<AccountItem> _all = new List<AccountItem>();
+        private readonly RemoteScope _remote; // null = konta tego komputera
 
-        public AccountsPage()
+        public AccountsPage() : this(null) { }
+
+        internal AccountsPage(RemoteScope remote)
         {
             InitializeComponent();
-            Reload();
+            _remote = remote;
+            if (remote != null)
+                PageCaption.Text = $"Lokalne konta {remote.On} – zmiany wykonują się na wszystkich naraz.";
+            if (remote == null) Reload();
+            else Loaded += (s, e) => { if (_all.Count == 0) Reload(); };
         }
 
         private AccountItem Selected => AccountList.SelectedItem as AccountItem;
         private Window Owner => Window.GetWindow(this);
 
-        private void Reload(string selectName = null)
+        private async void Reload(string selectName = null)
         {
             selectName = selectName ?? Selected?.Name;
+            if (_remote != null)
+            {
+                await ReloadRemoteAsync(selectName);
+                return;
+            }
             try
             {
                 _all = AccountService.GetAccounts().Select(a => new AccountItem(a)).ToList();
@@ -106,6 +138,67 @@ namespace StraznikPracowni
             }
             ApplyFilter(selectName);
         }
+
+        // ---------- Tryb zdalny: konta wszystkich zaznaczonych komputerów ----------
+
+        private async Task ReloadRemoteAsync(string selectName)
+        {
+            Mouse.OverrideCursor = Cursors.AppStarting;
+            var results = await _remote.SendAllAsync(new Dictionary<string, object> { ["op"] = "accounts.list" });
+            Mouse.OverrideCursor = null;
+
+            var answered = results.Where(r => RemoteScope.Succeeded(r.Reply)).ToList();
+            var perStation = answered.ToDictionary(r => r.Station,
+                r => Dto.FromList<LocalAccount>(r.Reply.Data?["accounts"]));
+
+            // To samo konto (po nazwie) na wielu komputerach = jeden wiersz.
+            _all = perStation.SelectMany(p => p.Value.Select(a => (Station: p.Key, Account: a)))
+                .GroupBy(x => x.Account.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(g =>
+                {
+                    var first = g.First().Account;
+                    first.LastLogon = g.Max(x => x.Account.LastLogon);
+                    first.IsLockedOut = g.Any(x => x.Account.IsLockedOut);
+                    var present = g.Select(x => x.Station).ToList();
+                    var missing = perStation.Keys.Where(st => !present.Contains(st)).ToList();
+                    return new AccountItem(first, present, missing);
+                })
+                .OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+
+            var failed = results.Where(r => !RemoteScope.Succeeded(r.Reply)).ToList();
+            PageCaption.Text = $"Lokalne konta {_remote.On} – zmiany wykonują się na wszystkich naraz." +
+                (failed.Count > 0 ? $"  Nie odpowiedziały: {string.Join(", ", failed.Select(f => f.Station.Name))}." : "");
+            ApplyFilter(selectName);
+        }
+
+        /// <summary>
+        /// Zapis zdalny używany przez okna edycji/usuwania. Błąd zwracany do okna (zostaje otwarte) tylko wtedy,
+        /// gdy nie udało się nigdzie; częściowy wynik pokazujemy po zamknięciu okna.
+        /// </summary>
+        private async Task<string> RemoteRunAsync(Dictionary<string, object> request, IEnumerable<Station> only = null)
+        {
+            var results = await _remote.SendAllAsync(request, only);
+            if (!results.Any(r => RemoteScope.Succeeded(r.Reply)))
+                return string.Join("\n", results.Select(r => (results.Count > 1 ? r.Station.Name + ": " : "") + RemoteScope.Error(r.Reply)).Distinct());
+            _pendingSummary = results.All(r => RemoteScope.Succeeded(r.Reply) && r.Reply.Warnings.Count == 0) ? null : RemoteScope.Summary(results);
+            return null;
+        }
+
+        private string _pendingSummary;
+
+        private void ShowPendingSummary(string title)
+        {
+            if (_pendingSummary == null) return;
+            MessageDialog.Show(Owner, DialogKind.Warning, title, _pendingSummary);
+            _pendingSummary = null;
+        }
+
+        private Func<AccountData, Task<string>> RemoteSave(AccountItem item) => _remote == null ? null : (Func<AccountData, Task<string>>)(data =>
+            RemoteRunAsync(item == null
+                ? new Dictionary<string, object> { ["op"] = "accounts.create", ["account"] = Dto.ToDict(data) }
+                : new Dictionary<string, object> { ["op"] = "accounts.update", ["name"] = item.Name, ["account"] = Dto.ToDict(data) },
+                item?.PresentOn));
 
         private void ApplyFilter(string selectName)
         {
@@ -148,22 +241,35 @@ namespace StraznikPracowni
 
         private void Add_Click(object sender, RoutedEventArgs e)
         {
-            var dialog = new AccountEditWindow(null) { Owner = Owner };
-            if (dialog.ShowDialog() == true) Reload(dialog.Result.Name);
+            var dialog = new AccountEditWindow(null, RemoteSave(null), _remote?.On) { Owner = Owner };
+            if (dialog.ShowDialog() != true) return;
+            ShowPendingSummary("Nowe konto");
+            Reload(dialog.Result.Name);
         }
 
         private void Edit_Click(object sender, RoutedEventArgs e)
         {
             var item = Selected;
             if (item == null) return;
-            var dialog = new AccountEditWindow(item.Account) { Owner = Owner };
-            if (dialog.ShowDialog() == true) Reload(dialog.Result.Name);
+            var dialog = new AccountEditWindow(item.Account, RemoteSave(item), item.PresentOn == null ? null
+                : $"na {item.PresentOn.Count} {UiHelpers.Plural(item.PresentOn.Count, "komputerze", "komputerach", "komputerach")}") { Owner = Owner };
+            if (dialog.ShowDialog() != true) return;
+            ShowPendingSummary("Edycja konta");
+            Reload(dialog.Result.Name);
         }
 
-        private void Unlock_Click(object sender, RoutedEventArgs e)
+        private async void Unlock_Click(object sender, RoutedEventArgs e)
         {
             var item = Selected;
             if (item == null) return;
+            if (_remote != null)
+            {
+                string error = await RemoteRunAsync(new Dictionary<string, object> { ["op"] = "accounts.unlock", ["name"] = item.Name }, item.PresentOn);
+                if (error != null) MessageDialog.Error(Owner, "Nie udało się odblokować konta:\n" + error);
+                ShowPendingSummary("Odblokowanie konta");
+                Reload(item.Name);
+                return;
+            }
             try
             {
                 AccountService.Unlock(item.Name);
@@ -179,8 +285,13 @@ namespace StraznikPracowni
         {
             var item = Selected;
             if (item == null || !item.CanDelete) return;
-            var dialog = new DeleteAccountWindow(item.Account) { Owner = Owner };
-            if (dialog.ShowDialog() == true) Reload();
+            Func<bool, Task<string>> remoteDelete = _remote == null ? null : (Func<bool, Task<string>>)(profile =>
+                RemoteRunAsync(new Dictionary<string, object> { ["op"] = "accounts.delete", ["name"] = item.Name, ["deleteProfile"] = profile },
+                    item.PresentOn));
+            var dialog = new DeleteAccountWindow(item.Account, remoteDelete, item.PresentOn?.Count ?? 0) { Owner = Owner };
+            if (dialog.ShowDialog() != true) return;
+            ShowPendingSummary("Usuwanie konta");
+            Reload();
         }
     }
 }

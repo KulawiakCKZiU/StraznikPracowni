@@ -91,6 +91,11 @@
             <MenuItem Header="Zasilanie…" Tag="{Binding}" Click="Power_Click" />
             <Separator />
             <MenuItem Header="Zarządzaj">
+                <MenuItem Header="Konta użytkowników…" Tag="{Binding}" Click="ManageAccounts_Click" Visibility="{Binding OnlineVisibility}" />
+                <MenuItem Header="Programy…" Tag="{Binding}" Click="ManagePrograms_Click" Visibility="{Binding OnlineVisibility}" />
+                <MenuItem Header="Pobieranie…" Tag="{Binding}" Click="ManageDownloads_Click" Visibility="{Binding OnlineVisibility}" />
+                <MenuItem Header="Czyszczenie…" Tag="{Binding}" Click="ManageCleanup_Click" Visibility="{Binding OnlineVisibility}" />
+                <Separator Visibility="{Binding OnlineVisibility}" />
                 <MenuItem Header="Usuń z listy" Tag="{Binding}" Click="Remove_Click" />
                 <MenuItem Header="Odinstaluj agenta (zdejmuje blokady)" Tag="{Binding}" Click="UninstallAgent_Click"
                           Visibility="{Binding OnlineVisibility}" />
@@ -473,6 +478,23 @@
                             <ContextMenu>
                                 <MenuItem Header="Wyślij pliki…" Click="SendFiles_Click" />
                                 <MenuItem Header="Zbierz prace…" Click="Collect_Click" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Button Style="{StaticResource BarButton}" Click="DropMenu_Click"
+                            ToolTip="Konta, programy, pobieranie i czyszczenie zaznaczonych komputerów – jak zakładki konsoli">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE912;" Style="{StaticResource BarIcon}" />
+                            <TextBlock Text="Zarządzaj" />
+                            <TextBlock Text="&#xE70D;" Style="{StaticResource BarIcon}" FontSize="10" Margin="7,1,0,0" />
+                        </StackPanel>
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Konta użytkowników…" Click="ManageAccounts_Click" />
+                                <MenuItem Header="Programy…" Click="ManagePrograms_Click" Tag="single" />
+                                <MenuItem Header="Pobieranie…" Click="ManageDownloads_Click" />
+                                <Separator />
+                                <MenuItem Header="Czyszczenie…" Click="ManageCleanup_Click" />
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>

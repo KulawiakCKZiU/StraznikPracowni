@@ -173,6 +173,8 @@ namespace StraznikPracowni
                         if (op.StartsWith("power.")) return PowerCommands.Execute(op, request, remote);
                         if (op.StartsWith("session.")) return SessionCommands.Execute(op, request, remote);
                         if (op.StartsWith("collect.")) return CollectCommands.Execute(op, request, remote);
+                        if (op.StartsWith("accounts.") || op.StartsWith("programs.") || op.StartsWith("cleanup."))
+                            return ManageCommands.Execute(op, request, remote);
                         return Fail("Agent nie zna polecenia „" + op + "” – zaktualizuj agenta.");
                 }
             }

@@ -158,11 +158,18 @@ namespace StraznikPracowni
             .Concat(ItSections.SelectMany(s => s.Items)).Concat(new[] { Veyon }).Concat(Connection);
 
         private readonly MainWindow _main;
+        private readonly RemoteScope _remote; // != null → komputery uczniów: stan instalacji u nich, strony otwierane u nich
 
-        public DownloadsPage(MainWindow main)
+        public DownloadsPage(MainWindow main) : this(main, null) { }
+
+        internal DownloadsPage(MainWindow main, RemoteScope remote)
         {
             InitializeComponent();
             _main = main;
+            _remote = remote;
+            if (remote != null)
+                PageCaption.Text = $"Oprogramowanie do zajęć {remote.On}: przy każdym programie widać, gdzie jest zainstalowany, " +
+                                   "a „Pobierz” otwiera oficjalną stronę producenta w przeglądarce uczniów (na włączonych komputerach).";
             CreativeCloudHost.Content = MakeHeroCard(CreativeCloud);
             foreach (var d in Adobe) AdobeCards.Children.Add(MakeCompactCard(d));
             foreach (var d in Others) OtherCards.Children.Add(MakeCard(d));
@@ -172,7 +179,25 @@ namespace StraznikPracowni
             ManagePanel.Children.Add(manageHeader);
             ManagePanel.Children.Add(MakeHeroCard(Veyon)); // duży kafelek jak Creative Cloud
 
-            // Narzędzia wbudowane w Strażnika (bez pobierania z internetu). Miejsce na kolejne, np. farmę renderującą.
+            // Narzędzia wbudowane w Strażnika (bez pobierania z internetu) – instalowane na komputerze nauczyciela.
+            if (remote == null) AddTools();
+
+            // Łączność – zwykłe kafelki pobierania, w siatce 2 kolumn (jak „Narzędzia pracowni”).
+            var connectionHeader = T("Łączność", "H2");
+            connectionHeader.Margin = new Thickness(0, 24, 0, 10);
+            ManagePanel.Children.Add(connectionHeader);
+            var connection = new UniformGrid { Columns = 2, Margin = new Thickness(-7, 0, -7, 0) };
+            foreach (var d in Connection) connection.Children.Add(MakeCard(d));
+            ManagePanel.Children.Add(connection);
+
+            // Stan farmy (działa / nie działa) zmienia się poza Strażnikiem – odświeżamy, gdy zakładka jest widoczna.
+            _farmTimer.Tick += (s, e) => { if (IsVisible && ManagePanel.IsVisible) RefreshRenderFarm(); };
+            IsVisibleChanged += (s, e) => { if (IsVisible && _remote == null) _farmTimer.Start(); else _farmTimer.Stop(); };
+            Loaded += (s, e) => Refresh();
+        }
+
+        private void AddTools()
+        {
             var toolsHeader = T("Narzędzia pracowni", "H2");
             toolsHeader.Margin = new Thickness(0, 24, 0, 4);
             ManagePanel.Children.Add(toolsHeader);
@@ -184,19 +209,6 @@ namespace StraznikPracowni
             tools.Children.Add(MakeVeyonHostsCard());
             tools.Children.Add(MakeRenderFarmCard());
             ManagePanel.Children.Add(tools);
-
-            // Łączność – zwykłe kafelki pobierania, w tej samej siatce 2 kolumn co „Narzędzia pracowni”.
-            var connectionHeader = T("Łączność", "H2");
-            connectionHeader.Margin = new Thickness(0, 24, 0, 10);
-            ManagePanel.Children.Add(connectionHeader);
-            var connection = new UniformGrid { Columns = 2, Margin = new Thickness(-7, 0, -7, 0) };
-            foreach (var d in Connection) connection.Children.Add(MakeCard(d));
-            ManagePanel.Children.Add(connection);
-
-            // Stan farmy (działa / nie działa) zmienia się poza Strażnikiem – odświeżamy, gdy zakładka jest widoczna.
-            _farmTimer.Tick += (s, e) => { if (IsVisible && ManagePanel.IsVisible) RefreshRenderFarm(); };
-            IsVisibleChanged += (s, e) => { if (IsVisible) _farmTimer.Start(); else _farmTimer.Stop(); };
-            Loaded += (s, e) => Refresh();
         }
 
         private void BuildSections(Panel host, (string Title, string Caption, Download[] Items)[] sections)
@@ -465,6 +477,11 @@ namespace StraznikPracowni
         /// <summary>Wołane przy każdym wejściu na zakładkę: stan blokady stron i wykrycie zainstalowanych programów.</summary>
         public void Refresh()
         {
+            if (_remote != null)
+            {
+                RefreshRemote();
+                return;
+            }
             RefreshVeyonHosts();
             BlockedBanner.Visibility = PolicyService.AreBrowsersBlocked() ? Visibility.Visible : Visibility.Collapsed;
 
@@ -502,6 +519,54 @@ namespace StraznikPracowni
             }) { IsBackground = true };
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
+        }
+
+        // ---------- Tryb zdalny ----------
+
+        private async void RefreshRemote()
+        {
+            int blocked = _remote.Stations.Count(s => s.IsOnline && s.WebBlocked);
+            BlockedBanner.Visibility = blocked > 0 ? Visibility.Visible : Visibility.Collapsed;
+            BannerTitle.Text = $"Strony internetowe są zablokowane na {blocked} {UiHelpers.Plural(blocked, "komputerze", "komputerach", "komputerach")}";
+            BannerText.Text = "Na czas pobierania odblokuj strony – instalatory pobierają pliki także z innych serwerów producenta.";
+            BannerButton.Content = "Odblokuj strony";
+
+            var items = All.ToList();
+            // Ikony z oficjalnych stron (albo litery) – pliki programów są na komputerach uczniów.
+            _ = Task.Run(() =>
+            {
+                foreach (var d in items)
+                {
+                    var icon = LoadIcon(d, null);
+                    if (icon != null) Dispatcher.BeginInvoke(new Action(() => SetIcon(d, icon)));
+                }
+            });
+
+            var online = _remote.Stations.Where(s => s.IsOnline).ToList();
+            var results = await _remote.SendAllAsync(new Dictionary<string, object> { ["op"] = "programs.list" }, online, timeoutMs: 120000);
+            var perStation = results.Where(r => RemoteScope.Succeeded(r.Reply))
+                .Select(r => (r.Station, Programs: Dto.FromList<InstalledProgram>(r.Reply.Data?["programs"]).Where(p => !p.IsStartupOnly).ToList()))
+                .ToList();
+            foreach (var d in items)
+            {
+                if (d.InstalledMatch == null) continue;
+                var found = perStation.Select(p => (p.Station, Match: FindInstalled(d, p.Programs))).Where(x => x.Match != null).ToList();
+                ShowRemoteStatus(d, found, perStation.Select(p => p.Station).ToList());
+            }
+        }
+
+        /// <summary>„Zainstalowany na 12 z 14” (podpowiedź: wersje i komputery bez programu).</summary>
+        private static void ShowRemoteStatus(Download d, List<(Station Station, InstalledProgram Match)> found, List<Station> checkedStations)
+        {
+            if (found.Count == 0 || checkedStations.Count == 0) { d.StatusPill.Visibility = Visibility.Collapsed; return; }
+            d.StatusPill.Visibility = Visibility.Visible;
+            bool all = found.Count == checkedStations.Count;
+            d.StatusText.Text = d.Compact ? $"●  {found.Count}/{checkedStations.Count}"
+                : all ? $"●  Zainstalowany na wszystkich ({found.Count})" : $"●  Zainstalowany na {found.Count} z {checkedStations.Count}";
+            var missing = checkedStations.Where(st => !found.Any(f => f.Station == st)).Select(st => st.Name).ToList();
+            d.StatusPill.ToolTip = string.Join("\n", found.GroupBy(f => f.Match.Name + (f.Match.Version.Length > 0 ? " " + f.Match.Version : ""))
+                    .Select(g => $"{g.Key}: {string.Join(", ", g.Select(x => x.Station.Name))}"))
+                + (missing.Count > 0 ? "\n\nBrak na: " + string.Join(", ", missing) : "");
         }
 
         private static InstalledProgram FindInstalled(Download d, List<InstalledProgram> installed)
@@ -805,9 +870,22 @@ namespace StraznikPracowni
         /// Otwiera stronę w domyślnej przeglądarce. Przez Eksplorator, a nie bezpośrednio – program działa jako
         /// administrator, a przeglądarka (i pobrane pliki) powinna działać ze zwykłymi uprawnieniami.
         /// </summary>
-        private void Download_Click(object sender, RoutedEventArgs e)
+        private async void Download_Click(object sender, RoutedEventArgs e)
         {
             string url = (string)((Button)sender).Tag;
+            if (_remote != null)
+            {
+                var online = _remote.Stations.Where(s => s.IsOnline).ToList();
+                if (online.Count == 0)
+                {
+                    MessageDialog.Warning(Window.GetWindow(this), "Żaden z komputerów nie jest teraz włączony.");
+                    return;
+                }
+                var results = await _remote.SendAllAsync(new Dictionary<string, object> { ["op"] = "web.open", ["url"] = url }, online);
+                if (results.Any(r => !RemoteScope.Succeeded(r.Reply) || r.Reply.Warnings.Count > 0))
+                    MessageDialog.Show(Window.GetWindow(this), DialogKind.Warning, "Otwieranie strony", RemoteScope.Summary(results, "Otwarto stronę"));
+                return;
+            }
             try
             {
                 Process.Start(new ProcessStartInfo("explorer.exe", "\"" + url + "\"") { UseShellExecute = true });
@@ -826,6 +904,19 @@ namespace StraznikPracowni
             ManagePanel.Visibility = TabManage.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        private void GoToWeb_Click(object sender, RoutedEventArgs e) => _main.ShowWeb();
+        private async void GoToWeb_Click(object sender, RoutedEventArgs e)
+        {
+            if (_remote == null) { _main.ShowWeb(); return; }
+            var blocked = _remote.Stations.Where(s => s.IsOnline && s.WebBlocked).ToList();
+            if (!MessageDialog.Confirm(Window.GetWindow(this), "Odblokować strony?",
+                    $"Blokada stron zostanie zdjęta na: {string.Join(", ", blocked.Select(s => s.Name))}.\n\nPo pobraniu możesz ją włączyć ponownie przyciskiem „WWW” w zakładce Pracownia.",
+                    "Odblokuj strony"))
+                return;
+            var results = await _remote.SendAllAsync(new Dictionary<string, object> { ["op"] = "web.unblock" }, blocked);
+            foreach (var (st, reply) in results) st.Apply(reply);
+            if (results.Any(r => !RemoteScope.Succeeded(r.Reply)))
+                MessageDialog.Show(Window.GetWindow(this), DialogKind.Warning, "Odblokowanie stron", RemoteScope.Summary(results));
+            RefreshRemote();
+        }
     }
 }

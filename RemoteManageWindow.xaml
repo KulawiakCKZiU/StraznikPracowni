@@ -1,0 +1,9 @@
+<Window x:Class="StraznikPracowni.RemoteManageWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindowStyle}"
+        Title="Zarządzanie" Width="1240" Height="820" MinWidth="980" MinHeight="600"
+        WindowStartupLocation="CenterOwner">
+    <!-- Zakładka konsoli (Konta, Programy, Pobieranie, Czyszczenie) działająca na komputerach uczniów. -->
+    <ContentControl x:Name="Host" Focusable="False" Margin="0,8,0,0" />
+</Window>

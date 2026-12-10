@@ -286,20 +286,9 @@ namespace StraznikPracowni
         }
 
         /// <summary>Wysyła polecenie; gdy nie znamy adresu, próbujemy po nazwie komputera.</summary>
-        private static async Task<AgentReply> SendAsync(Station st, Dictionary<string, object> request)
-        {
-            var ip = st.Ip;
-            if (ip == null)
-            {
-                ip = await Task.Run(() => LabClient.Resolve(st.Name));
-                if (ip == null) return new AgentReply { State = StationState.Offline, Error = "Nie znam adresu komputera." };
-                st.Address = ip.ToString();
-            }
-            var cert = LabKeys.ConsoleCertificate();
+        private static Task<AgentReply> SendAsync(Station st, Dictionary<string, object> request) =>
             // Logowanie czeka, aż konto naprawdę się zaloguje (wylogowanie + ekran logowania) – do ok. 1,5 min.
-            int timeout = request.Str("op") == "session.logon" ? 120000 : 30000;
-            return await LabClient.SendAsync(ip, st.Name, st.Pin, request, cert, timeoutMs: timeout);
-        }
+            StationClient.SendAsync(st, request, request.Str("op") == "session.logon" ? 120000 : 30000);
 
         // ---------- Polecenia dla zaznaczonych ----------
 
@@ -513,9 +502,72 @@ namespace StraznikPracowni
         {
             var button = (Button)sender;
             var menu = button.ContextMenu;
+            // Pozycje tylko dla jednego komputera (Programy) – aktywne, gdy zaznaczony jest dokładnie jeden.
+            int selected = Selected().Count;
+            foreach (var item in menu.Items.OfType<MenuItem>().Where(i => (i.Tag as string) == "single"))
+            {
+                item.IsEnabled = selected == 1;
+                item.Header = selected == 1 ? "Programy…" : "Programy… (zaznacz jeden komputer)";
+            }
             menu.PlacementTarget = button;
             menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
             menu.IsOpen = true;
+        }
+
+        // ---------- Zarządzaj: zakładki konsoli na komputerach uczniów ----------
+
+        /// <summary>Komputery z menu kafelka albo zaznaczone; tylko włączone (pozostałe – z informacją).</summary>
+        private RemoteScope ManageScope(object sender, string what)
+        {
+            var targets = (sender as FrameworkElement)?.Tag is Station one ? new List<Station> { one } : Selected();
+            if (targets.Count == 0)
+            {
+                MessageDialog.Warning(Window.GetWindow(this), "Zaznacz komputery na liście (albo kliknij prawym przyciskiem jeden z nich).");
+                return null;
+            }
+            var online = targets.Where(s => s.IsOnline).ToList();
+            if (online.Count == 0)
+            {
+                MessageDialog.Warning(Window.GetWindow(this), $"{what}: żaden z zaznaczonych komputerów nie jest teraz włączony.");
+                return null;
+            }
+            if (online.Count < targets.Count)
+                MessageDialog.Show(Window.GetWindow(this), DialogKind.Info, what,
+                    "Wyłączone komputery zostaną pominięte: " + string.Join(", ", targets.Where(s => !s.IsOnline).Select(s => s.Name)) + ".");
+            return new RemoteScope(online);
+        }
+
+        private void OpenManage(string title, RemoteScope scope, UserControl page) =>
+            new RemoteManageWindow(title, page, scope) { Owner = Window.GetWindow(this) }.Show();
+
+        private void ManageAccounts_Click(object sender, RoutedEventArgs e)
+        {
+            var scope = ManageScope(sender, "Konta użytkowników");
+            if (scope != null) OpenManage("Konta użytkowników", scope, new AccountsPage(scope));
+        }
+
+        private void ManagePrograms_Click(object sender, RoutedEventArgs e)
+        {
+            var scope = ManageScope(sender, "Programy");
+            if (scope == null) return;
+            if (!scope.Single)
+            {
+                MessageDialog.Warning(Window.GetWindow(this), "Programy można przeglądać na jednym komputerze naraz – zaznacz jeden komputer (albo kliknij go prawym przyciskiem).");
+                return;
+            }
+            OpenManage("Programy", scope, new ProgramsPage(scope.Stations[0]));
+        }
+
+        private void ManageDownloads_Click(object sender, RoutedEventArgs e)
+        {
+            var scope = ManageScope(sender, "Pobieranie");
+            if (scope != null) OpenManage("Pobieranie", scope, new DownloadsPage((MainWindow)Window.GetWindow(this), scope));
+        }
+
+        private void ManageCleanup_Click(object sender, RoutedEventArgs e)
+        {
+            var scope = ManageScope(sender, "Czyszczenie");
+            if (scope != null) OpenManage("Czyszczenie", scope, new CleanupPage(scope));
         }
 
         private void Files_Click(object sender, RoutedEventArgs e)

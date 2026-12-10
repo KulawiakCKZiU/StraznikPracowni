@@ -12,10 +12,22 @@ namespace StraznikPracowni
     public partial class CleanupPage : UserControl
     {
         private List<(CheckBox Box, LocalAccount Account)> _accounts = new List<(CheckBox, LocalAccount)>();
+        private readonly RemoteScope _remote; // null = ten komputer
 
-        public CleanupPage()
+        public CleanupPage() : this(null) { }
+
+        internal CleanupPage(RemoteScope remote)
         {
             InitializeComponent();
+            _remote = remote;
+            if (remote != null)
+                PageCaption.Text = $"Przygotowanie komputerów uczniów ({remote.Describe}) na nowy rok szkolny: konta i pliki uczniów, Kosz, pliki tymczasowe. " +
+                                   "Konta wybiera się po nazwie – na każdym komputerze czyszczone jest konto o tej nazwie.";
+            if (remote != null)
+            {
+                NoAccountsText.Text = "Na tych komputerach nie ma kont uczniów (standardowych).";
+                RunText.Text = remote.Single ? "Wyczyść komputer" : $"Wyczyść komputery ({remote.Stations.Count})";
+            }
             LoadAccounts();
             UpdateModeHint();
         }
@@ -23,35 +35,68 @@ namespace StraznikPracowni
         private Window Owner => Window.GetWindow(this);
 
         /// <summary>Lista kont uczniów (standardowych). Domyślnie nic nie jest zaznaczone – to celowe.</summary>
-        private void LoadAccounts()
+        private async void LoadAccounts()
         {
             AccountsList.Children.Clear();
             _accounts.Clear();
 
             List<LocalAccount> students;
-            try
+            // Konto → opis zalogowania (np. „zalogowane na 3 komputerach”); null = nikt.
+            var loggedText = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var presence = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (_remote != null)
             {
-                students = AccountService.GetAccounts()
-                    .Where(a => !a.IsAdmin && !a.IsCurrentUser && !a.IsBuiltInAdmin)
-                    .ToList();
+                NoAccountsText.Visibility = Visibility.Collapsed;
+                var results = await _remote.SendAllAsync(new Dictionary<string, object> { ["op"] = "accounts.list" });
+                var ok = results.Where(r => RemoteScope.Succeeded(r.Reply)).ToList();
+                var all = ok.SelectMany(r => Dto.FromList<LocalAccount>(r.Reply.Data?["accounts"])
+                        .Where(a => !a.IsAdmin && !a.IsBuiltInAdmin).Select(a => (r.Station, Account: a))).ToList();
+                students = all.GroupBy(x => x.Account.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(g =>
+                    {
+                        int n = g.Count();
+                        if (n < ok.Count) presence[g.Key] = $"na {n} z {ok.Count}";
+                        return g.First().Account;
+                    })
+                    .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+                foreach (var r in ok)
+                    foreach (string name in r.Reply.Data?["loggedOn"] is System.Collections.IEnumerable e ? e.Cast<object>().Select(o => o.ToString()) : Enumerable.Empty<string>())
+                        loggedText[name] = loggedText.TryGetValue(name, out var prev) ? prev + ", " + r.Station.Name : r.Station.Name;
+                var failed = results.Where(r => !RemoteScope.Succeeded(r.Reply)).Select(r => r.Station.Name).ToList();
+                if (failed.Count > 0)
+                    PageCaption.Text = PageCaption.Text.Split(new[] { "  Nie odpowiedziały" }, StringSplitOptions.None)[0] +
+                                       "  Nie odpowiedziały (zostaną pominięte): " + string.Join(", ", failed) + ".";
             }
-            catch (Exception ex)
+            else
             {
-                MessageDialog.Error(Owner, "Nie udało się odczytać listy kont:\n" + ex.Message);
-                students = new List<LocalAccount>();
+                try
+                {
+                    students = AccountService.GetAccounts()
+                        .Where(a => !a.IsAdmin && !a.IsCurrentUser && !a.IsBuiltInAdmin)
+                        .ToList();
+                }
+                catch (Exception ex)
+                {
+                    MessageDialog.Error(Owner, "Nie udało się odczytać listy kont:\n" + ex.Message);
+                    students = new List<LocalAccount>();
+                }
+                var loggedOn = CleanupService.LoggedOnSids();
+                foreach (var a in students.Where(a => loggedOn.Contains(a.Sid))) loggedText[a.Name] = "";
             }
 
-            var loggedOn = CleanupService.LoggedOnSids();
             foreach (var account in students)
             {
-                string label = account.Name + (account.FullName.Length > 0 ? $"  ·  {account.FullName}" : "");
+                string label = account.Name + (account.FullName.Length > 0 ? $"  ·  {account.FullName}" : "")
+                             + (presence.TryGetValue(account.Name, out var where) ? $"  ·  {where}" : "");
                 var content = new StackPanel { Orientation = Orientation.Horizontal };
                 content.Children.Add(new TextBlock { Text = label });
-                if (loggedOn.Contains(account.Sid))
+                if (loggedText.TryGetValue(account.Name, out var on))
                     content.Children.Add(new TextBlock
                     {
-                        Text = "  ·  zalogowane – wyloguj przed czyszczeniem",
+                        Text = on.Length == 0 ? "  ·  zalogowane – wyloguj przed czyszczeniem"
+                                              : $"  ·  zalogowane ({on}) – wyloguj przed czyszczeniem",
                         Foreground = (System.Windows.Media.Brush)FindResource("OrangeBrush"),
+                        TextWrapping = TextWrapping.Wrap,
                     });
 
                 var box = new CheckBox { Style = (Style)FindResource("Switch"), Content = content, Margin = new Thickness(0, 4, 0, 4) };
@@ -117,7 +162,8 @@ namespace StraznikPracowni
                 return;
             }
 
-            if (!MessageDialog.Confirm(Owner, "Wyczyścić komputer?",
+            if (!MessageDialog.Confirm(Owner, _remote == null ? "Wyczyścić komputer?" : $"Wyczyścić {_remote.Describe}?",
+                    (_remote == null ? "" : $"Komputery: {string.Join(", ", _remote.Stations.Select(s => s.Name))}\n\n") +
                     "Zostanie wykonane:\n\n" + string.Join("\n", steps) +
                     "\n\nUsuniętych plików i kont nie da się odzyskać. Programy zainstalowane dla całego komputera zostają.",
                     "Wyczyść", danger: true))
@@ -125,6 +171,12 @@ namespace StraznikPracowni
 
             RunButton.IsEnabled = false;
             Mouse.OverrideCursor = Cursors.Wait;
+
+            if (_remote != null)
+            {
+                RunRemote(options);
+                return;
+            }
 
             // Czyszczenie trwa – w tle, a postęp pokazujemy obok przycisku.
             Task.Run(() =>
@@ -139,6 +191,52 @@ namespace StraznikPracowni
                 catch (Exception ex) { error = ex.Message; }
                 Dispatcher.BeginInvoke(new Action(() => Finish(report, error)));
             });
+        }
+
+        /// <summary>Czyszczenie na wszystkich komputerach naraz; postęp = liczba zakończonych.</summary>
+        private async void RunRemote(CleanupOptions options)
+        {
+            var request = new Dictionary<string, object>
+            {
+                ["op"] = "cleanup.run",
+                ["accounts"] = options.Accounts.Select(a => a.Name).ToList(),
+                ["deleteAccounts"] = options.DeleteAccounts, ["browserData"] = options.BrowserData,
+                ["recycleBin"] = options.RecycleBin, ["tempFiles"] = options.TempFiles, ["publicFiles"] = options.PublicFiles,
+            };
+            int done = 0, total = _remote.Stations.Count;
+            ProgressText.Text = $"Czyszczenie {_remote.Describe}… zakończone: 0 z {total}";
+            var tasks = _remote.Stations.Select(async st =>
+            {
+                var reply = await StationClient.SendAsync(st, request, timeoutMs: 60 * 60 * 1000); // duże profile – nawet kilkanaście minut
+                done++;
+                ProgressText.Text = $"Czyszczenie {_remote.Describe}… zakończone: {done} z {total}";
+                return (Station: st, Reply: reply);
+            }).ToList();
+            var results = await Task.WhenAll(tasks);
+
+            Mouse.OverrideCursor = null;
+            RunButton.IsEnabled = true;
+            ProgressText.Text = "";
+            LoadAccounts();
+
+            long bytes = 0; int files = 0, skipped = 0;
+            var lines = new List<string>();
+            var problems = new List<string>();
+            foreach (var (st, reply) in results)
+            {
+                if (!RemoteScope.Succeeded(reply)) { problems.Add($"• {st.Name}: {RemoteScope.Error(reply)}"); continue; }
+                var report = Dto.FromDict<CleanupReport>(reply.Data);
+                bytes += report.Bytes; files += report.Files; skipped += report.Skipped;
+                lines.Add($"✓ {st.Name}: {report.Files:N0} plików, {SystemInfo.FormatGb(report.Bytes)}" +
+                          (report.Skipped > 0 ? $" (pominięte w użyciu: {report.Skipped:N0})" : ""));
+                problems.AddRange(report.Errors.Select(x => $"• {st.Name}: {x}"));
+                problems.AddRange(report.Done.Where(d => d.StartsWith("Pominięte")).Select(d => $"• {st.Name}: {d}"));
+            }
+            string summary = string.Join("\n", lines) +
+                             $"\n\nRazem: {files:N0} plików  ·  zwolnione miejsce: {SystemInfo.FormatGb(bytes)}" +
+                             (skipped > 0 ? $"\nPominięte (pliki w użyciu): {skipped:N0}" : "") +
+                             (problems.Count > 0 ? "\n\nProblemy:\n" + string.Join("\n", problems) : "");
+            MessageDialog.Show(Owner, problems.Count > 0 ? DialogKind.Warning : DialogKind.Info, "Czyszczenie zakończone", summary);
         }
 
         private void Finish(CleanupReport report, string error)

@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 
@@ -8,14 +9,20 @@ namespace StraznikPracowni
     public partial class AccountEditWindow : Window
     {
         private readonly LocalAccount _existing;
+        private readonly Func<AccountData, Task<string>> _save; // null = zapis na tym komputerze
 
         internal AccountData Result { get; private set; }
 
-        internal AccountEditWindow(LocalAccount existing)
+        internal AccountEditWindow(LocalAccount existing) : this(existing, null, null) { }
+
+        /// <param name="save">zapis zdalny (zwraca błąd albo null)</param>
+        /// <param name="where">np. „na 14 komputerach” – dopisywane do nagłówka</param>
+        internal AccountEditWindow(LocalAccount existing, Func<AccountData, Task<string>> save, string where)
         {
             InitializeComponent();
             WindowStyler.Apply(this);
             _existing = existing;
+            _save = save;
 
             if (existing != null)
             {
@@ -40,13 +47,16 @@ namespace StraznikPracowni
                     StandardRadio.IsEnabled = AdminRadio.IsEnabled = EnabledSwitch.IsEnabled = false;
             }
 
+            if (where != null)
+                HeaderCaption.Text = (existing != null ? existing.Name + " · " : "") + where;
+
             Loaded += (s, e) => { NameBox.Focus(); NameBox.SelectAll(); };
         }
 
         private void ClearPassword_Changed(object sender, RoutedEventArgs e) =>
             PasswordBox.IsEnabled = PasswordBox2.IsEnabled = ClearPassword.IsChecked != true;
 
-        private void Save_Click(object sender, RoutedEventArgs e)
+        private async void Save_Click(object sender, RoutedEventArgs e)
         {
             string name = NameBox.Text.Trim();
             string error = AccountService.ValidateName(name);
@@ -78,7 +88,13 @@ namespace StraznikPracowni
             try
             {
                 Mouse.OverrideCursor = Cursors.Wait;
-                if (_existing == null) AccountService.Create(data);
+                if (_save != null)
+                {
+                    IsEnabled = false;
+                    string saveError = await _save(data);
+                    if (saveError != null) { ShowError(saveError); return; }
+                }
+                else if (_existing == null) AccountService.Create(data);
                 else AccountService.Update(_existing.Name, data);
             }
             catch (Exception ex)
@@ -89,6 +105,7 @@ namespace StraznikPracowni
             finally
             {
                 Mouse.OverrideCursor = null;
+                IsEnabled = true;
             }
 
             Result = data;

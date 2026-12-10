@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -116,11 +117,42 @@ namespace StraznikPracowni
     {
         private List<ProgramItem> _all = new List<ProgramItem>();
         private bool _loading;
+        private readonly Station _station; // != null → programy komputera ucznia (zawsze jednego)
 
-        public ProgramsPage()
+        public ProgramsPage() : this(null) { }
+
+        internal ProgramsPage(Station station)
         {
             InitializeComponent();
+            _station = station;
+            if (station != null)
+                PageCaption.Text = $"Programy komputera {station.Name}: autostart i blokada uruchamiania dla kont bez uprawnień administratora. " +
+                                   "Dwuklik otwiera folder programu w oknie plików.";
             Reload();
+        }
+
+        /// <summary>Polecenie do komputera ucznia; błąd → wyjątek z opisem (obsługa jak przy zmianach lokalnych).</summary>
+        private async Task<Dictionary<string, object>> RemoteAsync(Dictionary<string, object> request, int timeoutMs = 30000)
+        {
+            var reply = await StationClient.SendAsync(_station, request, timeoutMs);
+            if (!RemoteScope.Succeeded(reply)) throw new InvalidOperationException(RemoteScope.Error(reply));
+            return reply.Data;
+        }
+
+        private static ImageSource PngIcon(string base64)
+        {
+            if (base64 == null) return null;
+            try
+            {
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.StreamSource = new System.IO.MemoryStream(Convert.FromBase64String(base64));
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.EndInit();
+                bmp.Freeze();
+                return bmp;
+            }
+            catch { return null; }
         }
 
         private Window Owner => Window.GetWindow(this);
@@ -134,6 +166,21 @@ namespace StraznikPracowni
             LoadingPanel.Visibility = Visibility.Visible;
             LoadingText.Text = "Wczytywanie listy programów…";
             ProgramList.ItemsSource = null;
+
+            if (_station != null)
+            {
+                LoadingText.Text = $"Wczytywanie listy programów z komputera {_station.Name}…";
+                RemoteAsync(new Dictionary<string, object> { ["op"] = "programs.list", ["icons"] = true }, 180000).ContinueWith(t =>
+                {
+                    if (t.IsFaulted) { ShowItems(new List<ProgramItem>(), t.Exception.InnerException?.Message); return; }
+                    var raw = t.Result?["programs"] as System.Collections.IEnumerable;
+                    var items = raw == null ? new List<ProgramItem>() : raw.Cast<Dictionary<string, object>>()
+                        .Select(d => new ProgramItem(Dto.FromDict<InstalledProgram>(d), PngIcon(d.Str("_icon"))))
+                        .ToList();
+                    ShowItems(items, null);
+                }, TaskScheduler.FromCurrentSynchronizationContext());
+                return;
+            }
 
             // Rejestr + ikony z plików .exe – w tle, żeby okno nie „zamarzło”. Wątek STA, bo pobieranie
             // ikon korzysta z funkcji powłoki Windows, które w zwykłym wątku puli potrafią się zawiesić.
@@ -215,27 +262,20 @@ namespace StraznikPracowni
 
         private void Refresh_Click(object sender, RoutedEventArgs e) => Reload();
 
-        private void Startup_Click(object sender, RoutedEventArgs e)
+        private async void Startup_Click(object sender, RoutedEventArgs e)
         {
             var item = (ProgramItem)((FrameworkElement)sender).DataContext;
             bool enable = item.StartupEnabled; // przełącznik już zmienił wartość
             var program = item.Program;
             try
             {
-                if (program.Startup.Count == 0)
+                if (_station != null)
                 {
-                    if (enable) ProgramService.AddStartup(program); // nowy wpis dodany przez Strażnika
+                    var data = await RemoteAsync(new Dictionary<string, object>
+                        { ["op"] = "programs.startup", ["program"] = Dto.ToDict(program), ["enable"] = enable });
+                    program.Startup = Dto.FromDict<InstalledProgram>(data?["program"]).Startup;
                 }
-                else
-                {
-                    foreach (var entry in program.Startup.ToList())
-                    {
-                        // Wpis dodany przez Strażnika przy wyłączaniu usuwamy całkiem (wraca „można dodać”),
-                        // wpisy samych programów tylko oznaczamy jako wyłączone (jak Menedżer zadań).
-                        if (!enable && entry.AddedByApp) ProgramService.RemoveStartup(program, entry);
-                        else ProgramService.SetStartupEnabled(entry, enable);
-                    }
-                }
+                else ProgramService.SetStartup(program, enable);
             }
             catch (Exception ex)
             {
@@ -245,7 +285,7 @@ namespace StraznikPracowni
             UpdateCount();
         }
 
-        private void Block_Click(object sender, RoutedEventArgs e)
+        private async void Block_Click(object sender, RoutedEventArgs e)
         {
             var item = (ProgramItem)((FrameworkElement)sender).DataContext;
             var program = item.Program;
@@ -255,7 +295,9 @@ namespace StraznikPracowni
                 if (item.IsBlocked)
                 {
                     Mouse.OverrideCursor = Cursors.Wait;
-                    ProgramService.Unblock(program.BlockedFolder);
+                    if (_station != null)
+                        await RemoteAsync(new Dictionary<string, object> { ["op"] = "programs.unblock", ["folder"] = program.BlockedFolder });
+                    else ProgramService.Unblock(program.BlockedFolder);
                     SetBlockedFolder(program.BlockedFolder, null);
                     return;
                 }
@@ -272,7 +314,9 @@ namespace StraznikPracowni
                 if (!MessageDialog.Confirm(Owner, "Zablokować program?", message, "Zablokuj", danger: true)) return;
 
                 Mouse.OverrideCursor = Cursors.Wait;
-                ProgramService.Block(program);
+                if (_station != null)
+                    await RemoteAsync(new Dictionary<string, object> { ["op"] = "programs.block", ["program"] = Dto.ToDict(program) });
+                else ProgramService.Block(program);
                 SetBlockedFolder(program.InstallDir, program.InstallDir);
             }
             catch (Exception ex)
@@ -305,6 +349,11 @@ namespace StraznikPracowni
             if (e.OriginalSource is DependencyObject source && FindParent<ButtonBase>(source) != null) return;
 
             string dir = ((ProgramItem)row.DataContext).Program.InstallDir;
+            if (_station != null)
+            {
+                if (dir != null) new FileManagerWindow(_station) { Owner = Owner, RemoteStartPath = dir }.Show();
+                return;
+            }
             if (dir != null && System.IO.Directory.Exists(dir))
                 Process.Start("explorer.exe", "\"" + dir + "\"");
         }

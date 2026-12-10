@@ -18,8 +18,8 @@
 
         <StackPanel>
             <TextBlock Text="Konta użytkowników" Style="{StaticResource H1}" />
-            <TextBlock Text="Lokalne konta na tym komputerze – dodawanie, edycja i usuwanie."
-                       Style="{StaticResource Caption}" FontSize="14" Margin="0,4,0,0" />
+            <TextBlock x:Name="PageCaption" Text="Lokalne konta na tym komputerze – dodawanie, edycja i usuwanie."
+                       Style="{StaticResource Caption}" FontSize="14" Margin="0,4,0,0" TextWrapping="Wrap" />
         </StackPanel>
 
         <Grid Grid.Row="1" Margin="0,24,0,0">
@@ -150,6 +150,13 @@
 
                     <Border Style="{StaticResource Card}" Padding="0">
                         <StackPanel>
+                            <Border Style="{StaticResource FieldRow}" Visibility="{Binding PresenceVisibility}">
+                                <StackPanel>
+                                    <TextBlock Text="Komputery" Style="{StaticResource Caption}" />
+                                    <TextBlock Text="{Binding PresenceText}" Style="{StaticResource Value}" TextWrapping="Wrap"
+                                               Foreground="{Binding PresenceBrush}" />
+                                </StackPanel>
+                            </Border>
                             <Border Style="{StaticResource FieldRow}">
                                 <StackPanel>
                                     <TextBlock Text="Pełna nazwa" Style="{StaticResource Caption}" />

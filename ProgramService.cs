@@ -292,6 +292,24 @@ namespace StraznikPracowni
             program.Startup.Remove(entry);
         }
 
+        /// <summary>
+        /// Przełącznik autostartu programu (zakładka i konsola zdalna). Wpisy dodane przez Strażnika przy wyłączaniu
+        /// usuwamy całkiem (wraca „można dodać”), wpisy samych programów tylko oznaczamy jako wyłączone (jak Menedżer zadań).
+        /// </summary>
+        public static void SetStartup(InstalledProgram program, bool enable)
+        {
+            if (program.Startup.Count == 0)
+            {
+                if (enable) AddStartup(program);
+                return;
+            }
+            foreach (var entry in program.Startup.ToList())
+            {
+                if (!enable && entry.AddedByApp) RemoveStartup(program, entry);
+                else SetStartupEnabled(entry, enable);
+            }
+        }
+
         private static RegistryKey RunRoot(StartupLocation location) =>
             location == StartupLocation.UserRun
                 ? RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64)

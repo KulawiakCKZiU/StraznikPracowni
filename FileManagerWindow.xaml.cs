@@ -31,9 +31,13 @@ namespace StraznikPracowni
             {
                 UpdateButtons();
                 await Task.WhenAll(LocalPane.InitAsync(_local, remote: false), RemotePane.InitAsync(_remote, remote: true));
+                if (RemoteStartPath != null) await RemotePane.NavigateAsync(RemoteStartPath);
                 UpdateButtons();
             };
         }
+
+        /// <summary>Folder komputera ucznia otwierany na start (np. folder programu z okna „Programy”).</summary>
+        internal string RemoteStartPath { get; set; }
 
         private bool Busy => _cancel != null;
 

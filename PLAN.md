@@ -147,4 +147,12 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    🧪 2.12.3: przyczyna – UCPD (Windows 11 26H2) blokuje programom zapis HKLM\...\Dsh i TaskbarDa. Obejście
    zgodne z zaleceniem Microsoftu: lokalne zasady grupy (IGroupPolicyObject, Registry.pol) + RefreshPolicyEx –
    wartość zapisuje sam klient zasad grupy (Pracownia/LocalGroupPolicy.cs). UCPD nie jest wyłączany.
+   ✅ 2.12.3 przetestowane, commit 0f14b52 (punkt powrotu).
+   🧪 2.13.0: „Zarządzaj ▾” na pasku (i w menu kafelka → Zarządzaj): zakładki Konta / Programy / Pobieranie /
+   Czyszczenie otwierane w oknie RemoteManageWindow dla zaznaczonych (włączonych) komputerów. Te same strony
+   z RemoteScope (null = lokalnie). Agent: ManageCommands (accounts.list/create/update/delete/unlock,
+   programs.list[+ikony PNG]/startup/block/unblock, cleanup.run – konta po nazwie, tylko standardowe).
+   Dto = publiczne pola ↔ JSON. Konta: lista scalona po nazwie („na 3 z 4”), zmiany na komputerach z kontem.
+   Programy: tylko jeden komputer, dwuklik → okno plików w folderze programu. Pobieranie: „zainstalowany na N z M”,
+   „Pobierz” = web.open u uczniów, baner „Odblokuj strony”; bez narzędzi nauczyciela (farma, Veyon hosts).
 5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali, tryby (Lekcja/Sprawdzian/Wolne), harmonogram.
