@@ -169,5 +169,6 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    (StraznikScreen „snap loop 1000”: JPEG tylko po zmianie ekranu, najwyżej 1/s; pierwszy obraz od razu – przy
    nieruchomym ekranie przez GDI); agenci < 2.14.2 – jak dotąd screen.snap co 4 s. Prezentacja: przygotowanie okna
    i dekodera w osobnym wątku, klatki w tym czasie wyrzucane, start od klatki kluczowej (bez zapchania kolejki agenta).
+   ✅ 3.0.0: nowa wersja główna – podsumowanie zmian 2.12–2.14.2 (zdalne zarządzanie, podglądy na kafelkach, płynna prezentacja).
 5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali (wrócimy później); test zdalnych zakładek z 2.13.0 na stanowiskach.
    ❌ Tryby sali (Lekcja/Sprawdzian/Wolne) i harmonogram – rezygnacja (decyzja 10.12.2026).
