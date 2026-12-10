@@ -28,6 +28,7 @@ namespace StraznikPracowni
         public MainWindow()
         {
             InitializeComponent();
+            AuthorText.Text = "Autor: Rafał Kulawiak  ·  v" + BuildInfo.Version;
             WindowStyler.Apply(this);
 
             string user = WindowsIdentity.GetCurrent().Name.Split('\\').Last();
