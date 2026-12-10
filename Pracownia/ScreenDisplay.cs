@@ -195,6 +195,11 @@ namespace StraznikPracowni
                 {
                     var body = ScreenProtocol.ReadPacket(h.Output, out byte type);
                     if (body == null) break;
+                    if (type == ScreenProtocol.Info)
+                    {
+                        AgentLog.Write("Ekran nauczyciela: " + Encoding.UTF8.GetString(body, 1, body.Length - 1));
+                        continue;
+                    }
                     if (type != ScreenProtocol.KeyFrame) continue;
                     Show s;
                     lock (Sync) s = _show;

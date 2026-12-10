@@ -161,4 +161,8 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    ✅ 2.14.0: podgląd ekranów także na małych kafelkach i liście; mniejsze marginesy kafelków; pasek akcji bez ikon,
    zawsze w jednym wierszu (ciaśniejszy, gdy brak miejsca); ciemne menu kontekstowe w całej aplikacji (Theme.xaml);
    Wyłącz / Uruchom ponownie = InitiateShutdown z SHUTDOWN_INSTALL_UPDATES (oczekujące aktualizacje), zapas shutdown.exe.
+   ✅ 2.14.1: prezentacja – u ucznia dekodowanie sprzętowe H.264 (DXVA, D3D11, klatka zostaje na karcie; zapas: programowe)
+   i wyświetlanie tylko najnowszej klatki (gdy w potoku czekają następne – tylko dekodowanie). Powód: agent STANOWISKO1
+   „pominięto 1043 klatek” w 36 s – programowe dekodowanie + kopia 3 MB/klatkę nie wyrabiały 60 kl/s (narastające
+   opóźnienie, potem przeskok). Agent zapisuje w dzienniku, który dekoder zadziałał.
 5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali, tryby (Lekcja/Sprawdzian/Wolne), harmonogram.

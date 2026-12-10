@@ -1140,18 +1140,24 @@ static int RunWindowCapture(HWND hwnd)
 //                       CZĘŚĆ NAUCZYCIELA: podgląd
 // ======================================================================
 
-// ---------- Dekoder H.264 (Media Foundation, programowy, małe opóźnienie) ----------
+// ---------- Dekoder H.264 (Media Foundation, małe opóźnienie) ----------
+// Z urządzeniem Direct3D 11 dekoduje na karcie graficznej (DXVA): klatka zostaje w pamięci karty, bez kopiowania
+// przez procesor. Bez niego, albo gdy karta nie umie – dekodowanie programowe jak dotąd.
 
 struct H264Decoder
 {
     IMFTransform* dec = nullptr;
+    IMFDXGIDeviceManager* mgr = nullptr;
     int w = 0, h = 0, planeH = 0;
     bool outputSet = false;
+    bool hw = false;            // dekodowanie na karcie graficznej
+    bool hwBroken = false;      // karta zawiodła w trakcie – trzeba przejść na programowe
+    bool provides = false;      // dekoder sam daje próbki wyjściowe (tryb sprzętowy)
     DWORD outSize = 0;
 
-    void Release() { SafeRelease(dec); outputSet = false; }
+    void Release() { SafeRelease(dec); SafeRelease(mgr); outputSet = false; hw = false; hwBroken = false; provides = false; }
 
-    bool Init(int width, int height)
+    bool Init(int width, int height, ID3D11Device* device = nullptr)
     {
         Release();
         w = width; h = height; planeH = height;
@@ -1174,7 +1180,19 @@ struct H264Decoder
             api->Release();
         }
         IMFAttributes* attrs = nullptr;
-        if (SUCCEEDED(dec->GetAttributes(&attrs))) { attrs->SetUINT32(MF_LOW_LATENCY, TRUE); attrs->Release(); }
+        if (SUCCEEDED(dec->GetAttributes(&attrs)))
+        {
+            attrs->SetUINT32(MF_LOW_LATENCY, TRUE);
+            UINT32 aware = 0;
+            UINT token = 0;
+            if (device && SUCCEEDED(attrs->GetUINT32(MF_SA_D3D11_AWARE, &aware)) && aware &&
+                SUCCEEDED(MFCreateDXGIDeviceManager(&token, &mgr)) && SUCCEEDED(mgr->ResetDevice(device, token)) &&
+                SUCCEEDED(dec->ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, (ULONG_PTR)mgr)))
+                hw = true;
+            else
+                SafeRelease(mgr);
+            attrs->Release();
+        }
 
         IMFMediaType* t = nullptr;
         MFCreateMediaType(&t);
@@ -1184,6 +1202,11 @@ struct H264Decoder
         t->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
         HRESULT hr = dec->SetInputType(0, t, 0);
         t->Release();
+        if (FAILED(hr) && hw)
+        {
+            // Karta nie przyjmuje tego strumienia – od nowa, programowo.
+            return Init(width, height, nullptr);
+        }
         if (FAILED(hr)) { Release(); return false; }
         dec->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
         dec->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
@@ -1207,6 +1230,7 @@ struct H264Decoder
                 MFT_OUTPUT_STREAM_INFO osi = {};
                 dec->GetOutputStreamInfo(0, &osi);
                 outSize = osi.cbSize;
+                provides = (osi.dwFlags & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES)) != 0;
                 outputSet = SUCCEEDED(hr);
                 return outputSet;
             }
@@ -1214,9 +1238,10 @@ struct H264Decoder
         }
     }
 
-    // Dekoduje jedną porcję; onFrame(scan, pitch, wysokość płaszczyzny Y) dla każdej gotowej klatki NV12.
-    // false = dekoder odrzucił dane (trzeba poprosić o klatkę kluczową).
-    bool Decode(const BYTE* data, DWORD size, const std::function<void(const BYTE*, LONG, int)>& onFrame)
+    // Dekoduje jedną porcję; dla każdej gotowej klatki NV12: onFrame(scan, pitch, wysokość płaszczyzny Y) w trybie
+    // programowym albo onTexture(tekstura, podzasób) w sprzętowym. false = dekoder odrzucił dane (poprosić o klatkę kluczową).
+    bool Decode(const BYTE* data, DWORD size, const std::function<void(const BYTE*, LONG, int)>& onFrame,
+                const std::function<void(ID3D11Texture2D*, UINT)>& onTexture = nullptr)
     {
         IMFSample* s = nullptr; IMFMediaBuffer* buf = nullptr;
         MFCreateSample(&s);
@@ -1233,20 +1258,41 @@ struct H264Decoder
         {
             if (!outputSet && !SetOutput()) return true;
             MFT_OUTPUT_DATA_BUFFER ob = {};
-            IMFSample* os = nullptr; IMFMediaBuffer* ob1 = nullptr;
-            MFCreateSample(&os);
-            MFCreateMemoryBuffer(outSize ? outSize : (DWORD)(w * planeH * 3 / 2), &ob1);
-            os->AddBuffer(ob1); ob1->Release();
-            ob.pSample = os;
+            IMFSample* os = nullptr;
+            if (!provides)
+            {
+                IMFMediaBuffer* ob1 = nullptr;
+                MFCreateSample(&os);
+                MFCreateMemoryBuffer(outSize ? outSize : (DWORD)(w * planeH * 3 / 2), &ob1);
+                os->AddBuffer(ob1); ob1->Release();
+                ob.pSample = os;
+            }
             DWORD status = 0;
             hr = dec->ProcessOutput(0, 1, &ob, &status);
             if (ob.pEvents) ob.pEvents->Release();
+            if (provides) os = ob.pSample; // próbkę dał dekoder
             Dbg("ProcessOutput 0x%08X", (unsigned)hr);
-            if (hr == MF_E_TRANSFORM_STREAM_CHANGE) { os->Release(); outputSet = false; continue; }
-            if (FAILED(hr)) { os->Release(); return true; }
+            if (hr == MF_E_TRANSFORM_STREAM_CHANGE) { SafeRelease(os); outputSet = false; continue; }
+            if (FAILED(hr) || !os)
+            {
+                SafeRelease(os);
+                if (hw && hr != MF_E_TRANSFORM_NEED_MORE_INPUT) hwBroken = true;
+                return true;
+            }
 
             IMFMediaBuffer* mb = nullptr;
             os->GetBufferByIndex(0, &mb);
+            IMFDXGIBuffer* db = nullptr;
+            if (hw && SUCCEEDED(mb->QueryInterface(IID_PPV_ARGS(&db))))
+            {
+                ID3D11Texture2D* t = nullptr;
+                UINT sub = 0;
+                if (SUCCEEDED(db->GetResource(IID_PPV_ARGS(&t))) && SUCCEEDED(db->GetSubresourceIndex(&sub)))
+                { if (onTexture) onTexture(t, sub); }
+                else hwBroken = true;
+                SafeRelease(t); db->Release(); mb->Release(); os->Release();
+                continue;
+            }
             IMF2DBuffer* b2 = nullptr;
             BYTE* scan = nullptr; LONG pitch = 0;
             bool locked2d = SUCCEEDED(mb->QueryInterface(IID_PPV_ARGS(&b2))) && SUCCEEDED(b2->Lock2D(&scan, &pitch));
@@ -1303,9 +1349,19 @@ struct Renderer
     std::recursive_mutex lock;
     std::string error;
 
+    void Release()
+    {
+        SafeRelease(outView); SafeRelease(inView); SafeRelease(staging); SafeRelease(tex);
+        SafeRelease(vp); SafeRelease(en); SafeRelease(vctx); SafeRelease(vdev); SafeRelease(sc);
+        if (ctx) ctx->ClearState();
+        SafeRelease(ctx); SafeRelease(dev);
+        bw = bh = 0; ready = haveImage = false; error.clear();
+    }
+
     bool Init(HWND wnd, int width, int height)
     {
         std::lock_guard<std::recursive_mutex> g(lock);
+        Release(); // np. zmiana rozdzielczości: wszystko od nowa (okno może mieć tylko jeden łańcuch wymiany)
         w = width; h = height;
         D3D_FEATURE_LEVEL fl;
         HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
@@ -1390,6 +1446,15 @@ struct Renderer
         haveImage = true;
     }
 
+    // Klatka zdekodowana na karcie: kopia na karcie (bez procesora) do naszej tekstury NV12.
+    void UploadTexture(ID3D11Texture2D* src, UINT sub)
+    {
+        std::lock_guard<std::recursive_mutex> g(lock);
+        D3D11_BOX box = { 0, 0, 0, (UINT)w, (UINT)h, 1 };
+        ctx->CopySubresourceRegion(tex, 0, 0, 0, 0, src, sub, &box);
+        haveImage = true;
+    }
+
     void Present(HWND wnd)
     {
         std::lock_guard<std::recursive_mutex> g(lock);
@@ -1459,22 +1524,62 @@ static void UpdateTitle()
     SetWindowTextW(v.wnd, buf);
 }
 
-static void DecodeAndShow(const BYTE* data, DWORD size)
+static double g_lastShown = 0;
+
+// Czy w potoku czekają już następne dane – wtedy bieżącą klatkę tylko dekodujemy (H.264 tego wymaga),
+// a kopiowanie i rysowanie pomijamy: obraz dogania nadawcę, zamiast zostawać w tyle. Co najmniej co 100 ms coś pokażemy.
+static bool ShouldShow(HANDLE in)
+{
+    DWORD avail = 0;
+    if (!PeekNamedPipe(in, nullptr, 0, nullptr, &avail, nullptr)) avail = 0;
+    return avail == 0 || NowMs() - g_lastShown > 100;
+}
+
+/// Inicjalizacja okna i dekodera na nowy rozmiar obrazu (najpierw okno – dekoder sprzętowy używa jego karty).
+static bool InitDecoding()
+{
+    if (!SendMessageW(g_v.wnd, WM_APP_INIT, 0, 0)) return false;
+    if (g_v.dec.Init(g_v.w, g_v.h, g_r.dev)) { SendInfo(g_v.dec.hw ? "dekoder: sprzętowy (karta graficzna)" : "dekoder: programowy"); return true; }
+    return false;
+}
+
+static void DecodeAndShow(const BYTE* data, DWORD size, bool show = true)
 {
     double d0 = NowMs();
-    bool ok = g_v.dec.Decode(data, size, [&](const BYTE* scan, LONG pitch, int planeH)
+    auto shown = [&](double d1)
     {
-        double d1 = NowMs();
-        g_r.Upload(scan, pitch, planeH);
         double d2 = NowMs();
         // Rysuje wątek okna (DXGI nie lubi Present z innego wątku niż właściciel okna); czas mierzy on sam.
         g_presentQueued = d2;
+        g_lastShown = d2;
         PostMessageW(g_v.wnd, WM_APP_PRESENT, 0, 0);
         g_v.decMs = g_v.decMs * 0.8 + (d1 - d0) * 0.2;
         g_v.cnvMs = g_v.cnvMs * 0.8 + (d2 - d1) * 0.2;
         g_v.frames++;
         d0 = NowMs();
-    });
+    };
+    bool ok = g_v.dec.Decode(data, size,
+        [&](const BYTE* scan, LONG pitch, int planeH)
+        {
+            if (!show) return;
+            double d1 = NowMs();
+            g_r.Upload(scan, pitch, planeH);
+            shown(d1);
+        },
+        [&](ID3D11Texture2D* t, UINT sub)
+        {
+            if (!show) return;
+            double d1 = NowMs();
+            g_r.UploadTexture(t, sub);
+            shown(d1);
+        });
+    if (g_v.dec.hwBroken)
+    {
+        // Karta zawiodła w trakcie – dalej programowo, od najbliższej klatki kluczowej.
+        g_v.dec.Init(g_v.w, g_v.h, nullptr);
+        SendInfo("dekoder: programowy (karta graficzna zawiodła)");
+        ok = false;
+    }
     if (!ok) RequestKeyframe();
 }
 
@@ -1516,11 +1621,10 @@ static void ViewerReader()
             if (!g_v.dec.dec)
             {
                 g_v.w = (int)g_v.last.width; g_v.h = (int)g_v.last.height;
-                if (!g_v.dec.Init(g_v.w, g_v.h)) { g_v.info = "Brak dekodera H.264"; UpdateTitle(); continue; }
-                if (!SendMessageW(g_v.wnd, WM_APP_INIT, 0, 0)) { g_v.info = "Wyświetlanie: " + g_r.error; UpdateTitle(); continue; }
+                if (!InitDecoding()) { g_v.info = g_r.error.empty() ? "Brak dekodera H.264" : "Wyświetlanie: " + g_r.error; UpdateTitle(); continue; }
             }
             g_v.bytes += n;
-            DecodeAndShow(body + sizeof(FrameHeader), n - (DWORD)sizeof(FrameHeader));
+            DecodeAndShow(body + sizeof(FrameHeader), n - (DWORD)sizeof(FrameHeader), ShouldShow(in));
         }
         UpdateTitle();
     }
@@ -2389,9 +2493,9 @@ static void DisplayReader()
             {
                 if (g_v.dec.dec) { SetWindowTextW(g_v.wnd, L"Ekran nauczyciela – zmieniono rozdzielczość"); }
                 g_v.w = (int)fh.width; g_v.h = (int)fh.height;
-                if (!g_v.dec.Init(g_v.w, g_v.h) || !SendMessageW(g_v.wnd, WM_APP_INIT, 0, 0)) continue;
+                if (!InitDecoding()) continue;
             }
-            DecodeAndShow(data.data() + sizeof(FrameHeader), (DWORD)(data.size() - sizeof(FrameHeader)));
+            DecodeAndShow(data.data() + sizeof(FrameHeader), (DWORD)(data.size() - sizeof(FrameHeader)), ShouldShow(in));
         }
     }
     ExitProcess(0); // agent zakończył pokaz i zdjął blokadę
