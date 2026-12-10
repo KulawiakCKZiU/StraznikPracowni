@@ -266,7 +266,10 @@ namespace StraznikPracowni
         private static string PendingKind(Dictionary<string, object> request)
         {
             string op = request.Str("op");
-            return op == "web.block" || op == "web.unblock" ? "web" : op == "wallpaper" ? "wallpaper" : null;
+            return op == "web.block" || op == "web.unblock" ? "web"
+                : op == "wallpaper" ? "wallpaper"
+                : op != null && op.StartsWith("personalize.") && op != "personalize.get" ? op.Substring("personalize.".Length)
+                : null;
         }
 
         private async Task SendPendingAsync(Station st)
@@ -332,19 +335,20 @@ namespace StraznikPracowni
             await RunAsync(targets, "Odblokowanie stron", new Dictionary<string, object> { ["op"] = "web.unblock" });
         }
 
-        private async void Wallpaper_Click(object sender, RoutedEventArgs e)
+        /// <summary>Okno „Personalizacja” – każda zakładka zapisuje swoje ustawienia, okno zostaje otwarte.</summary>
+        private void Personalize_Click(object sender, RoutedEventArgs e)
         {
             var targets = Targets(sender);
-            var dlg = new RemoteWallpaperWindow(targets.Count) { Owner = Window.GetWindow(this) };
-            if (dlg.ShowDialog() != true) return;
-            await RunAsync(targets, "Tapeta", new Dictionary<string, object>
-            {
-                ["op"] = "wallpaper", ["choice"] = dlg.Choice, ["locked"] = dlg.Locked,
-            });
+            if (targets.Count == 0) return;
+            RemotePersonalizeWindow dlg = null;
+            dlg = new RemotePersonalizeWindow(targets, (title, request) => RunAsync(targets, title, request, owner: dlg))
+                { Owner = Window.GetWindow(this) };
+            dlg.ShowDialog();
         }
 
         /// <summary>Wysyła polecenie równolegle do wszystkich wskazanych komputerów i pokazuje podsumowanie.</summary>
-        private async Task RunAsync(List<Station> targets, string title, Dictionary<string, object> request, bool quiet = false)
+        private async Task RunAsync(List<Station> targets, string title, Dictionary<string, object> request, bool quiet = false,
+                                    Window owner = null)
         {
             foreach (var st in targets) { st.Busy = true; st.Changed(); }
 
@@ -375,7 +379,7 @@ namespace StraznikPracowni
             var warned = results.Where(r => r.Reply.Ok && r.Reply.Warnings.Count > 0).ToList();
             int ok = results.Length - failed.Count - queued.Count;
             if (quiet && failed.Count == 0 && warned.Count == 0 && queued.Count == 0) return; // wynik widać na kafelkach
-            var owner = Window.GetWindow(this);
+            owner = owner ?? Window.GetWindow(this);
 
             string text = $"Gotowe na {ok} z {results.Length} {UiHelpers.Plural(results.Length, "komputera", "komputerów", "komputerów")}.";
             if (queued.Count > 0)
@@ -423,12 +427,17 @@ namespace StraznikPracowni
                 Wake(wakeable, offline.Count - wakeable.Count);
                 return;
             }
+            if (dlg.Action == "logon")
+            {
+                await LogonAsync(online, targets.Count - online.Count);
+                return;
+            }
             string title = dlg.Action == "power.shutdown" ? "Wyłączanie"
-                : dlg.Action == "power.restart" ? "Ponowne uruchomienie"
-                : dlg.Action == "power.logoff" ? "Wylogowanie" : "Anulowanie";
+                : dlg.Action == "power.restart" ? "Ponowne uruchomienie" : "Wylogowanie";
+            // Zawsze od razu – bez odliczania i komunikatu dla ucznia.
             await RunAsync(dlg.Action == "power.logoff" ? loggedIn : online, title, new Dictionary<string, object>
             {
-                ["op"] = dlg.Action, ["delay"] = dlg.Delay, ["message"] = dlg.Message,
+                ["op"] = dlg.Action, ["delay"] = 0,
             });
         }
 
@@ -486,16 +495,9 @@ namespace StraznikPracowni
 
         // ---------- Logowanie ----------
 
-        private async void Logon_Click(object sender, RoutedEventArgs e)
+        private async Task LogonAsync(List<Station> online, int offline)
         {
-            var targets = Targets(sender);
-            var online = targets.Where(s => s.IsOnline).ToList();
-            if (online.Count == 0)
-            {
-                MessageDialog.Warning(Window.GetWindow(this), "Żaden z zaznaczonych komputerów nie jest teraz włączony.");
-                return;
-            }
-            var dlg = new RemoteLogonWindow(online, targets.Count - online.Count) { Owner = Window.GetWindow(this) };
+            var dlg = new RemoteLogonWindow(online, offline) { Owner = Window.GetWindow(this) };
             if (dlg.ShowDialog() != true) return;
             LabStore.Save(_stations); // zapamiętuje samą nazwę konta
             await RunAsync(online, "Logowanie", new Dictionary<string, object>

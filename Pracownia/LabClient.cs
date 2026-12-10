@@ -176,10 +176,12 @@ namespace StraznikPracowni
         /// Zwraca strumień TLS albo null (wtedy <paramref name="error"/> mówi dlaczego). Zamknięcie strumienia kończy połączenie.
         /// </summary>
         public static Stream OpenStream(IPAddress address, string machineName, string expectedPin, Dictionary<string, object> request,
-                                        X509Certificate2 consoleCert, out string error, int port = LabProtocol.TcpPort)
+                                        X509Certificate2 consoleCert, out string error, int port = LabProtocol.TcpPort,
+                                        int sendBuffer = 0)
         {
             error = null;
             var tcp = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
+            if (sendBuffer > 0) tcp.SendBufferSize = sendBuffer; // mały bufor = zator widać od razu w kolejce nadawcy
             try
             {
                 var connect = tcp.ConnectAsync(address, port);

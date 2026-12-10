@@ -86,11 +86,9 @@
                 <Separator />
                 <MenuItem Header="Przeglądaj pliki…" Tag="{Binding}" Click="Files_Click" />
             </MenuItem>
-            <MenuItem Header="Tapeta…" Tag="{Binding}" Click="Wallpaper_Click" />
+            <MenuItem Header="Personalizacja…" Tag="{Binding}" Click="Personalize_Click" />
             <Separator />
             <MenuItem Header="Zasilanie…" Tag="{Binding}" Click="Power_Click" />
-            <MenuItem Header="Zaloguj na konto…" Tag="{Binding}" Click="Logon_Click"
-                      Visibility="{Binding OnlineVisibility}" />
             <Separator />
             <MenuItem Header="Zarządzaj">
                 <MenuItem Header="Usuń z listy" Tag="{Binding}" Click="Remove_Click" />
@@ -450,24 +448,18 @@
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>
-                    <Button Style="{StaticResource BarButton}" Click="Wallpaper_Click">
+                    <Button Style="{StaticResource BarButton}" Click="Personalize_Click"
+                            ToolTip="Ekran i uśpienie, motyw systemu, pasek zadań i tapeta zaznaczonych komputerów">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE771;" Style="{StaticResource BarIcon}" />
-                            <TextBlock Text="Tapeta…" />
+                            <TextBlock Text="Personalizacja…" />
                         </StackPanel>
                     </Button>
                     <Button Style="{StaticResource BarButton}" Click="Power_Click"
-                            ToolTip="Włącz, wyłącz, uruchom ponownie albo wyloguj zaznaczone komputery">
+                            ToolTip="Włącz, wyłącz, uruchom ponownie, wyloguj albo zaloguj zaznaczone komputery">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE7E8;" Style="{StaticResource BarIcon}" />
                             <TextBlock Text="Zasilanie…" />
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource BarButton}" Click="Logon_Click"
-                            ToolTip="Zaloguj zaznaczone komputery na wybrane konto (np. na początku lekcji)">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE77B;" Style="{StaticResource BarIcon}" />
-                            <TextBlock Text="Zaloguj…" />
                         </StackPanel>
                     </Button>
                     <Button Style="{StaticResource BarButton}" Click="DropMenu_Click"

@@ -127,4 +127,24 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    wcześniej agent odpowiadał „już zalogowane” i nic nie robił). Dostawca poświadczeń obsługuje CPUS_UNLOCK_WORKSTATION
    (KerbWorkstationUnlockLogon); agent sprawdza blokadę przez WTSSessionInfoEx (SessionFlags 0 = zablokowana),
    status „sessionLocked”, na kafelku „Foto · ekran blokady Windows”. Zapas: wpisywanie hasła na ekranie.
+   ✅ 2.11.2 przetestowane, commit eb02e2e.
+   🧪 2.11.3: opóźnienie prezentacji 2–3 s. Pomiary na PC nauczyciela: przechwycenie+kodowanie 35–50 ms, dekoder
+   3–6 ms (tryb testowy `dectest`) – zaległość rosła w buforach TCP (Windows powiększa okno odbioru do kilku MB, gdy
+   uczeń choć trochę nie nadąża; konsola tego nie widzi). Teraz: agent odbiera na bieżąco do kolejki 8 klatek (osobny
+   wątek pisze do pomocnika), przy zatorze wyrzuca zaległe i prosi o klatkę kluczową; bufor odbioru 256 KB, konsola
+   wysyła z buforem 128 KB i kolejką 10 klatek. Dziennik agenta: „komputer nie nadążał – pominięto N klatek”.
+   🧪 2.12.0: „Personalizacja…” zamiast „Tapeta…” – okno z zakładkami Ekran i uśpienie / Motyw systemu /
+   Pasek zadań / Tapeta (odczyt bieżących ustawień z pierwszego włączonego komputera: `personalize.get`; zapis:
+   `personalize.screen|theme|taskbar` + `wallpaper`, każda zakładka osobno, okno zostaje otwarte; wyłączone
+   komputery dostają zmiany po włączeniu). Agent używa PersonalizationService (wszystkie konta, opcjonalna blokada)
+   i odświeża sesję ucznia (WM_SETTINGCHANGE ImmersiveColorSet/TraySettings, SPI wygaszacza).
+   „Zasilanie”: tylko natychmiastowe akcje (bez odliczania, komunikatu i „Anuluj zaplanowane”) + „Zaloguj na konto”
+   (przycisk „Zaloguj…” usunięty z paska i menu kafelka).
+   🧪 2.12.1: odczyt stanu w agencie z gałęzi HKU\<SID> konta zalogowanego przy monitorze (wcześniej HKCU konta
+   SYSTEM = wartości domyślne); faktyczny stan ma pierwszeństwo przed zapamiętanym wyborem, zasady komputera też.
+   🧪 2.12.2: ukrywanie widżetów zdalnie = „nieautoryzowana operacja”. Zasady komputera w SetTaskbar zapisywane
+   osobno (odmowa przy jednej = ostrzeżenie z typem wyjątku, reszta się wykonuje); agent loguje pełny wyjątek.
+   🧪 2.12.3: przyczyna – UCPD (Windows 11 26H2) blokuje programom zapis HKLM\...\Dsh i TaskbarDa. Obejście
+   zgodne z zaleceniem Microsoftu: lokalne zasady grupy (IGroupPolicyObject, Registry.pol) + RefreshPolicyEx –
+   wartość zapisuje sam klient zasad grupy (Pracownia/LocalGroupPolicy.cs). UCPD nie jest wyłączany.
 5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali, tryby (Lekcja/Sprawdzian/Wolne), harmonogram.

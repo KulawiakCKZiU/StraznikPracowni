@@ -4,13 +4,11 @@ using System.Windows.Controls;
 
 namespace StraznikPracowni
 {
-    /// <summary>Zasilanie zaznaczonych komputerów: włącz (Wake-on-LAN), wyłącz, restart, wyloguj, anuluj.</summary>
+    /// <summary>Zasilanie zaznaczonych komputerów: włącz (Wake-on-LAN), wyłącz, restart, wyloguj, zaloguj – zawsze od razu.</summary>
     public partial class RemotePowerWindow : Window
     {
-        /// <summary>„wake” albo polecenie agenta („power.shutdown”, „power.restart”, „power.logoff”, „power.cancel”).</summary>
+        /// <summary>„wake”, „logon” albo polecenie agenta („power.shutdown”, „power.restart”, „power.logoff”).</summary>
         internal string Action { get; private set; }
-        internal int Delay { get; private set; }
-        internal string Message { get; private set; }
 
         private readonly int _online, _wakeable, _loggedIn;
 
@@ -33,9 +31,10 @@ namespace StraznikPracowni
             RestartCaption.Text = online > 0 ? $"{online} {Pc(online)}." : "Brak włączonych komputerów.";
             LogoffCaption.Text = loggedIn > 0 ? $"{loggedIn} {UiHelpers.Plural(loggedIn, "uczeń", "uczniów", "uczniów")} – komputer zostaje włączony."
                 : "Nikt nie jest zalogowany.";
+            LogonCaption.Text = online > 0 ? $"{online} {Pc(online)} – wybierz konto i podaj hasło (np. na początku lekcji)." : "Brak włączonych komputerów.";
 
             WakeOption.IsEnabled = wakeable > 0;
-            ShutdownOption.IsEnabled = RestartOption.IsEnabled = CancelOption.IsEnabled = online > 0;
+            ShutdownOption.IsEnabled = RestartOption.IsEnabled = LogonOption.IsEnabled = online > 0;
             LogoffOption.IsEnabled = loggedIn > 0;
 
             if (online > 0) ShutdownOption.IsChecked = true;
@@ -49,17 +48,16 @@ namespace StraznikPracowni
         private void Option_Changed(object sender, RoutedEventArgs e)
         {
             if (OkButton == null) return; // wywołanie w trakcie InitializeComponent
-            bool timed = ShutdownOption.IsChecked == true || RestartOption.IsChecked == true || LogoffOption.IsChecked == true;
-            DelayPanel.Visibility = timed ? Visibility.Visible : Visibility.Collapsed;
+            bool destructive = ShutdownOption.IsChecked == true || RestartOption.IsChecked == true || LogoffOption.IsChecked == true;
+            WarnText.Visibility = destructive ? Visibility.Visible : Visibility.Collapsed;
 
             OkButton.IsEnabled = true;
-            OkButton.Style = (Style)FindResource(ShutdownOption.IsChecked == true || RestartOption.IsChecked == true || LogoffOption.IsChecked == true
-                ? "DangerButton" : "PrimaryButton");
+            OkButton.Style = (Style)FindResource(destructive ? "DangerButton" : "PrimaryButton");
             if (WakeOption.IsChecked == true) OkButton.Content = $"Włącz ({_wakeable})";
             else if (ShutdownOption.IsChecked == true) OkButton.Content = $"Wyłącz ({_online})";
             else if (RestartOption.IsChecked == true) OkButton.Content = $"Uruchom ponownie ({_online})";
             else if (LogoffOption.IsChecked == true) OkButton.Content = $"Wyloguj ({_loggedIn})";
-            else if (CancelOption.IsChecked == true) OkButton.Content = "Anuluj zaplanowane";
+            else if (LogonOption.IsChecked == true) OkButton.Content = $"Zaloguj… ({_online})";
             else { OkButton.Content = "Wykonaj"; OkButton.IsEnabled = false; }
         }
 
@@ -69,11 +67,8 @@ namespace StraznikPracowni
                 : ShutdownOption.IsChecked == true ? "power.shutdown"
                 : RestartOption.IsChecked == true ? "power.restart"
                 : LogoffOption.IsChecked == true ? "power.logoff"
-                : CancelOption.IsChecked == true ? "power.cancel" : null;
+                : LogonOption.IsChecked == true ? "logon" : null;
             if (Action == null) return;
-            var delay = new[] { Delay0, Delay30, Delay60, Delay300 }.FirstOrDefault(r => r.IsChecked == true);
-            Delay = delay != null ? int.Parse((string)delay.Tag) : 60;
-            Message = string.IsNullOrWhiteSpace(MessageInput.Text) ? null : MessageInput.Text.Trim();
             DialogResult = true;
         }
     }

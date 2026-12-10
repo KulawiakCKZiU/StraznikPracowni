@@ -103,37 +103,22 @@
                     </StackPanel>
                 </Grid>
             </RadioButton>
-            <RadioButton x:Name="CancelOption" Style="{StaticResource PowerOption}" Checked="Option_Changed" Margin="0">
+            <RadioButton x:Name="LogonOption" Style="{StaticResource PowerOption}" Checked="Option_Changed" Margin="0">
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource OptionTile}" Background="#2EFFFFFF">
-                        <TextBlock Text="&#xE711;" Style="{StaticResource Icon}" FontSize="15" Foreground="White" />
+                    <Border Style="{StaticResource OptionTile}" Background="{StaticResource OrangeGradient}">
+                        <TextBlock Text="&#xE8D7;" Style="{StaticResource Icon}" FontSize="15" Foreground="White" />
                     </Border>
                     <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="Anuluj zaplanowane" FontWeight="SemiBold" FontSize="14" />
-                        <TextBlock Text="Zatrzymuje odliczanie do wyłączenia, restartu albo wylogowania."
-                                   Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                        <TextBlock Text="Zaloguj na konto" FontWeight="SemiBold" FontSize="14" />
+                        <TextBlock x:Name="LogonCaption" Style="{StaticResource Caption}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>
             </RadioButton>
         </StackPanel>
 
-        <!-- Odliczanie + komunikat (wyłącz / restart / wyloguj) -->
-        <StackPanel x:Name="DelayPanel" Margin="0,18,0,0">
-            <TextBlock Text="Ostrzeżenie dla ucznia, potem wykonanie" Style="{StaticResource Caption}" Margin="0,0,0,8" />
-            <Border Background="#14FFFFFF" CornerRadius="12" Padding="4" HorizontalAlignment="Left">
-                <StackPanel Orientation="Horizontal">
-                    <RadioButton x:Name="Delay0" Style="{StaticResource Segment}" GroupName="Delay" Content="Od razu" Tag="0" />
-                    <RadioButton x:Name="Delay30" Style="{StaticResource Segment}" GroupName="Delay" Content="30 s" Tag="30" />
-                    <RadioButton x:Name="Delay60" Style="{StaticResource Segment}" GroupName="Delay" Content="1 min" Tag="60" IsChecked="True" />
-                    <RadioButton x:Name="Delay300" Style="{StaticResource Segment}" GroupName="Delay" Content="5 min" Tag="300" />
-                </StackPanel>
-            </Border>
-            <TextBlock Text="Dodatkowy komunikat (opcjonalnie)" Style="{StaticResource Caption}" Margin="0,14,0,8" />
-            <TextBox x:Name="MessageInput" Style="{StaticResource Input}" MaxLength="200" />
-            <TextBlock Style="{StaticResource Caption}" Margin="2,10,0,0" TextWrapping="Wrap" Foreground="#FFB547"
-                       Text="Otwarte programy zostaną zamknięte – niezapisana praca ucznia przepadnie." />
-        </StackPanel>
+        <TextBlock x:Name="WarnText" Style="{StaticResource Caption}" Margin="2,16,0,0" TextWrapping="Wrap" Foreground="#FFB547"
+                   Text="Wykonuje się od razu. Otwarte programy zostaną zamknięte – niezapisana praca ucznia przepadnie." />
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
             <Button Content="Zamknij" Style="{StaticResource GhostButton}" MinWidth="110" IsCancel="True" />

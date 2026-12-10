@@ -2436,6 +2436,25 @@ static int RunDisplay()
     ExitProcess(0);
 }
 
+// Test opóźnienia dekodera: pakiety VIDEO na stdin, na stdout PkInfo "F" po każdej zdekodowanej klatce.
+static int RunDecodeTest()
+{
+    g_out = GetStdHandle(STD_OUTPUT_HANDLE);
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    MFStartup(MF_VERSION, MFSTARTUP_LITE);
+    H264Decoder dec;
+    uint8_t type; std::vector<BYTE> data; bool first = true;
+    while (ReadPacket(in, type, data, &first))
+    {
+        if (type != PkVideo || data.size() <= sizeof(FrameHeader)) continue;
+        FrameHeader fh; memcpy(&fh, data.data(), sizeof(fh));
+        if (!dec.dec && !dec.Init((int)fh.width, (int)fh.height)) return 1;
+        dec.Decode(data.data() + sizeof(fh), (DWORD)(data.size() - sizeof(fh)), [](const BYTE*, LONG, int) { SendInfo("F"); });
+    }
+    return 0;
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
     int argc = 0;
@@ -2458,6 +2477,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     if (argc >= 2 && wcscmp(argv[1], L"view") == 0)
         return RunViewer(argc >= 3 ? argv[2] : L"Podgląd", argc >= 4 && wcscmp(argv[3], L"control") == 0);
     if (argc >= 2 && wcscmp(argv[1], L"display") == 0) return RunDisplay();
+    if (argc >= 2 && wcscmp(argv[1], L"dectest") == 0) return RunDecodeTest();
     if (argc >= 2 && wcscmp(argv[1], L"wall") == 0) return RunWall(argc >= 3 ? argv[2] : L"Podgląd pracowni");
     MessageBoxW(nullptr, L"Ten program uruchamia Strażnik Pracowni.", L"Strażnik Pracowni", MB_ICONINFORMATION);
     return 0;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -35,6 +36,29 @@ namespace StraznikPracowni
 
         private static RegistryKey Hklm() => RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
 
+        /// <summary>
+        /// Gałąź HKCU konta, którego stan pokazujemy. W konsoli – bieżące konto. W agencie (usługa = konto SYSTEM,
+        /// którego HKCU nie ma nic wspólnego z uczniem) – konto zalogowane przy monitorze; null, gdy nikt nie jest zalogowany.
+        /// </summary>
+        private static RegistryKey OpenUserKey(string path)
+        {
+            bool system;
+            using (var me = System.Security.Principal.WindowsIdentity.GetCurrent()) system = me.IsSystem;
+            if (!system) return Registry.CurrentUser.OpenSubKey(path);
+
+            string sid = UserSession.ActiveUserSid();
+            if (sid == null) return null;
+            using (var users = RegistryKey.OpenBaseKey(RegistryHive.Users, RegistryView.Registry64))
+                return users.OpenSubKey(sid + "\\" + path);
+        }
+
+        /// <summary>Czy w agencie znamy konto, z którego czytamy faktyczny stan (w konsoli zawsze).</summary>
+        private static bool HaveUser()
+        {
+            using (var me = System.Security.Principal.WindowsIdentity.GetCurrent())
+                return !me.IsSystem || UserSession.ActiveUserSid() != null;
+        }
+
         // =====================================================================
         //  Ekran i uśpienie
         // =====================================================================
@@ -45,17 +69,18 @@ namespace StraznikPracowni
 
         public static int GetScreenSaverMinutes()
         {
-            int? remembered = ReadAppInt("ScreenSaverMinutes");
-            if (remembered.HasValue) return remembered.Value;
-
-            // Nic jeszcze nie ustawialiśmy – pokazujemy stan bieżącego konta.
-            using (var desk = Registry.CurrentUser.OpenSubKey(DesktopKey))
-            {
-                bool active = (desk?.GetValue("ScreenSaveActive") as string) == "1";
-                bool hasFile = !string.IsNullOrEmpty(desk?.GetValue("SCRNSAVE.EXE") as string);
-                int.TryParse(desk?.GetValue("ScreenSaveTimeOut") as string, out int seconds);
-                return active && hasFile ? Math.Max(1, seconds / 60) : 0;
-            }
+            // Faktyczny stan konta (zasada ma pierwszeństwo); gdy nie ma kogo zapytać – zapamiętany wybór.
+            if (HaveUser())
+                using (var policy = OpenUserKey(ScreenSaverPolicyKey))
+                using (var desk = OpenUserKey(DesktopKey))
+                {
+                    string Get(string name) => (policy?.GetValue(name) ?? desk?.GetValue(name)) as string;
+                    bool active = Get("ScreenSaveActive") == "1";
+                    bool hasFile = !string.IsNullOrEmpty(Get("SCRNSAVE.EXE"));
+                    int.TryParse(Get("ScreenSaveTimeOut"), out int seconds);
+                    return active && hasFile ? Math.Max(1, seconds / 60) : 0;
+                }
+            return ReadAppInt("ScreenSaverMinutes") ?? 0;
         }
 
         /// <summary>Zapisuje wszystkie trzy ustawienia ekranu (z blokadą albo bez). Zwraca problemy z kontami.</summary>
@@ -108,7 +133,7 @@ namespace StraznikPracowni
         /// <summary>Wygaszacz wybrany wcześniej na tym koncie, a gdy go brak – „Wstążki”.</summary>
         private static string ChooseScreenSaver()
         {
-            using (var desk = Registry.CurrentUser.OpenSubKey(DesktopKey))
+            using (var desk = OpenUserKey(DesktopKey))
                 if (desk?.GetValue("SCRNSAVE.EXE") is string current && current.Length > 0 && File.Exists(current))
                     return current;
 
@@ -175,10 +200,11 @@ namespace StraznikPracowni
 
         public static bool IsDarkTheme()
         {
-            int? remembered = ReadAppInt("ThemeDark");
-            if (remembered.HasValue) return remembered.Value == 1;
-            using (var key = Registry.CurrentUser.OpenSubKey(PersonalizeKey))
-                return key?.GetValue("AppsUseLightTheme") is int light && light == 0;
+            if (HaveUser())
+                using (var key = OpenUserKey(PersonalizeKey))
+                    // Brak wartości = Windows używa jasnego motywu.
+                    return (key?.GetValue("SystemUsesLightTheme") ?? key?.GetValue("AppsUseLightTheme")) is int light && light == 0;
+            return ReadAppInt("ThemeDark") == 1;
         }
 
         /// <summary>Jasny/ciemny motyw (system i aplikacje) dla wszystkich kont, z blokadą albo bez.</summary>
@@ -233,24 +259,25 @@ namespace StraznikPracowni
         /// <summary>Wyszukaj: 0 = ukryte, 1 = ikona, 2 = pole wyszukiwania.</summary>
         public static (int Search, bool TaskView, bool Widgets, bool Locked) GetTaskbar()
         {
-            int? search = ReadAppInt("TaskbarSearch");
-            int? taskView = ReadAppInt("TaskbarTaskView");
-            int? widgets = ReadAppInt("TaskbarWidgets");
             bool locked = ReadAppInt("TaskbarLocked") == 1;
+            if (!HaveUser())
+                return (ReadAppInt("TaskbarSearch") ?? 2, ReadAppInt("TaskbarTaskView") != 0, ReadAppInt("TaskbarWidgets") == 1, locked);
 
-            // Nic jeszcze nie ustawialiśmy – pokazujemy stan bieżącego konta.
-            using (var s = Registry.CurrentUser.OpenSubKey(SearchKey))
-            using (var a = Registry.CurrentUser.OpenSubKey(AdvancedKey))
+            // Faktyczny stan konta; zasady komputera mają pierwszeństwo (tak samo jak w Windows).
+            using (var hklm = Hklm())
+            using (var searchPolicy = hklm.OpenSubKey(SearchPolicyKey))
+            using (var explorerPolicy = hklm.OpenSubKey(ExplorerMachinePolicyKey))
+            using (var s = OpenUserKey(SearchKey))
+            using (var a = OpenUserKey(AdvancedKey))
             {
-                int userSearch = s?.GetValue("SearchboxTaskbarMode") is int sv ? Math.Min(sv, 2) : 2;
-                bool userTaskView = !(a?.GetValue("ShowTaskViewButton") is int tv) || tv == 1;
-                bool userWidgets = !(a?.GetValue("TaskbarDa") is int da) || da == 1;
-                if (WidgetsDisabledByPolicy()) userWidgets = false;
-
-                return (search ?? userSearch,
-                        taskView.HasValue ? taskView == 1 : userTaskView,
-                        widgets.HasValue ? widgets == 1 : userWidgets,
-                        locked);
+                // 0 = ukryte, 1 = ikona, 2 = pole, 3 = ikona z napisem (pokazujemy jako „Ikona”).
+                object mode = searchPolicy?.GetValue("SearchOnTaskbarMode") ?? s?.GetValue("SearchboxTaskbarMode");
+                int search = mode is int sv ? (sv == 3 ? 1 : Math.Max(0, Math.Min(sv, 2))) : 2;
+                bool taskView = !(a?.GetValue("ShowTaskViewButton") is int tv) || tv == 1;
+                if (explorerPolicy?.GetValue("HideTaskViewButton") is int hide && hide == 1) taskView = false;
+                bool widgets = !(a?.GetValue("TaskbarDa") is int da) || da == 1;
+                if (WidgetsDisabledByPolicy()) widgets = false;
+                return (search, taskView, widgets, locked);
             }
         }
 
@@ -266,28 +293,60 @@ namespace StraznikPracowni
             WriteAppInt("TaskbarWidgets", widgets ? 1 : 0);
             WriteAppInt("TaskbarLocked", locked ? 1 : 0);
 
+            var machine = new List<string>();
+            // Każdą zasadę komputera zapisujemy osobno: odmowa przy jednej (np. ochrona widżetów w nowszym
+            // Windows 11) nie może zatrzymać pozostałych ani ustawień kont.
+            void Step(string what, Action action)
+            {
+                try { action(); }
+                catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException ||
+                                           ex is IOException || ex is InvalidOperationException)
+                {
+                    machine.Add(ex is IOException ? $"{what}: {ex.Message}" : $"{what}: {ex.GetType().Name} – {ex.Message}");
+                }
+            }
+
             using (var hklm = Hklm())
             {
                 // Wyszukaj – zasada „Konfiguruj wyszukiwanie na pasku zadań” (te same wartości 0/1/2).
-                if (locked)
-                    using (var key = hklm.CreateSubKey(SearchPolicyKey))
-                        key.SetValue("SearchOnTaskbarMode", search, RegistryValueKind.DWord);
-                else
-                    using (var key = hklm.OpenSubKey(SearchPolicyKey, true))
-                        key?.DeleteValue("SearchOnTaskbarMode", false);
+                Step("zasada wyszukiwania", () =>
+                {
+                    if (locked)
+                        using (var key = hklm.CreateSubKey(SearchPolicyKey))
+                            key.SetValue("SearchOnTaskbarMode", search, RegistryValueKind.DWord);
+                    else
+                        using (var key = hklm.OpenSubKey(SearchPolicyKey, true))
+                            key?.DeleteValue("SearchOnTaskbarMode", false);
+                });
 
                 // Widok zadań – zasada potrafi go tylko ukryć.
-                SetPolicyFlag(hklm, ExplorerMachinePolicyKey, "HideTaskViewButton", locked && !taskView);
+                Step("zasada Widoku zadań", () => SetPolicyFlag(hklm, ExplorerMachinePolicyKey, "HideTaskViewButton", locked && !taskView));
 
-                // Widżety – „Zezwalaj na widżety: nie”.
-                if (!widgets)
-                    using (var key = hklm.CreateSubKey(WidgetsPolicyKey))
-                        key.SetValue("AllowNewsAndInterests", 0, RegistryValueKind.DWord);
-                else
-                    using (var key = hklm.OpenSubKey(WidgetsPolicyKey, true))
-                        key?.DeleteValue("AllowNewsAndInterests", false);
+                // Widżety – „Zezwalaj na widżety: nie”. Nowszy Windows 11 (ochrona UCPD) nie pozwala programom zapisać
+                // tej zasady wprost – wtedy wpisujemy ją do lokalnych zasad grupy i stosuje ją sam Windows.
+                Step("zasada widżetów", () =>
+                {
+                    try
+                    {
+                        if (!widgets)
+                            using (var key = hklm.CreateSubKey(WidgetsPolicyKey))
+                                key.SetValue("AllowNewsAndInterests", 0, RegistryValueKind.DWord);
+                        else
+                            using (var key = hklm.OpenSubKey(WidgetsPolicyKey, true))
+                                key?.DeleteValue("AllowNewsAndInterests", false);
+                    }
+                    catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.Security.SecurityException)
+                    {
+                        LocalGroupPolicy.SetMachineDword(WidgetsPolicyKey, "AllowNewsAndInterests", widgets ? (int?)null : 0);
+                        // Klient zasad grupy stosuje zmianę w tle – czekamy chwilę, żeby od razu zgłosić wynik.
+                        for (int i = 0; i < 20 && WidgetsDisabledByPolicy() == widgets; i++) System.Threading.Thread.Sleep(500);
+                        if (WidgetsDisabledByPolicy() == widgets)
+                            throw new IOException("zapisano w lokalnych zasadach grupy – Windows zastosuje je przy najbliższym odświeżeniu zasad (najpóźniej po ponownym uruchomieniu)");
+                    }
+                });
             }
 
+            var widgetUserErrors = new List<string>();
             var problems = UserHives.ForEach(hkcu =>
             {
                 using (var s = hkcu.CreateSubKey(SearchKey))
@@ -297,9 +356,14 @@ namespace StraznikPracowni
                     a.SetValue("ShowTaskViewButton", taskView ? 1 : 0, RegistryValueKind.DWord);
                     // Przełącznik widżetów bywa chroniony przez Windows (UCPD) – wtedy działa sama zasada komputera.
                     try { a.SetValue("TaskbarDa", widgets ? 1 : 0, RegistryValueKind.DWord); }
-                    catch { /* odmowa dostępu – wystarczy zasada komputera */ }
+                    catch (Exception ex) { widgetUserErrors.Add(ex.GetType().Name + " – " + ex.Message); }
                 }
             });
+
+            // Widżety: gdy nie udało się ani przez zasadę komputera, ani na kontach – nauczyciel musi o tym wiedzieć.
+            if (machine.Any(m => m.StartsWith("zasada widżetów") && !m.Contains("zasadach grupy")) && widgetUserErrors.Count > 0)
+                problems.Add("widżety: Windows nie pozwolił ich " + (widgets ? "włączyć" : "ukryć") + " (ochrona ustawień widżetów)");
+            problems.InsertRange(0, machine);
 
             // Pasek zadań bieżącego konta odświeża się po tym powiadomieniu (pozostałe konta – przy logowaniu).
             SendMessageTimeout(new IntPtr(HWND_BROADCAST), WM_SETTINGCHANGE, IntPtr.Zero, "TraySettings",

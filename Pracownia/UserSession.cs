@@ -26,6 +26,29 @@ namespace StraznikPracowni
                 waitMs: 20000);
         }
 
+        /// <summary>Ogłasza zmianę ustawień w sesji ucznia (np. „ImmersiveColorSet” = motyw, „TraySettings” = pasek zadań).</summary>
+        public static Func<bool> BroadcastSettingChange(string area) => () =>
+            RunHiddenScript(
+                "$s='[DllImport(\"user32.dll\",CharSet=CharSet.Unicode)]public static extern IntPtr SendMessageTimeout(IntPtr h,uint m,IntPtr w,string l,uint f,uint t,out IntPtr r);';" +
+                "Add-Type -Namespace SP -Name W -MemberDefinition $s;$r=[IntPtr]::Zero;" +
+                $"[void][SP.W]::SendMessageTimeout([IntPtr]0xFFFF,0x1A,[IntPtr]::Zero,'{area}',2,3000,[ref]$r)");
+
+        /// <summary>Włącza/wyłącza wygaszacz u zalogowanego ucznia od razu (minuty 0 = wyłączony).</summary>
+        public static Func<bool> ApplyScreenSaver(int minutes) => () =>
+            RunHiddenScript(
+                "$s='[DllImport(\"user32.dll\")]public static extern bool SystemParametersInfo(int a,int b,IntPtr c,int d);';" +
+                "Add-Type -Namespace SP -Name W -MemberDefinition $s;" +
+                $"[void][SP.W]::SystemParametersInfo(17,{(minutes > 0 ? 1 : 0)},[IntPtr]::Zero,3);" +
+                (minutes > 0 ? $"[void][SP.W]::SystemParametersInfo(15,{minutes * 60},[IntPtr]::Zero,3)" : ""));
+
+        private static bool RunHiddenScript(string script)
+        {
+            string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+            string powershell = System.IO.Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+            return RunAsActiveUser($"\"{powershell}\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand {encoded}",
+                waitMs: 20000);
+        }
+
         /// <summary>
         /// Otwiera stronę w domyślnej przeglądarce zalogowanego ucznia (tak jak kliknięcie linku). false = nikt nie jest zalogowany.
         /// </summary>
@@ -108,6 +131,18 @@ namespace StraznikPracowni
         {
             public IntPtr hProcess, hThread;
             public int dwProcessId, dwThreadId;
+        }
+
+        /// <summary>SID konta zalogowanego przy monitorze albo null (nikt nie jest zalogowany / brak uprawnień).</summary>
+        public static string ActiveUserSid()
+        {
+            uint session = WTSGetActiveConsoleSessionId();
+            if (session == 0xFFFFFFFF || !WTSQueryUserToken(session, out IntPtr token)) return null;
+            try
+            {
+                using (var id = new System.Security.Principal.WindowsIdentity(token)) return id.User?.Value;
+            }
+            finally { CloseHandle(token); }
         }
 
         [DllImport("kernel32.dll")] private static extern uint WTSGetActiveConsoleSessionId();

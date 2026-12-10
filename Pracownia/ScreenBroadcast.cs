@@ -17,7 +17,7 @@ namespace StraznikPracowni
     /// </summary>
     internal sealed class ScreenBroadcast
     {
-        private const int MaxQueued = 20;         // ok. 1/3 s przy 60 kl/s
+        private const int MaxQueued = 10;         // ok. 1/6 s przy 60 kl/s
         private const int KeyFrameGapMs = 400;    // prośby o klatkę kluczową najwyżej co tyle
 
         public static ScreenBroadcast Current { get; private set; }
@@ -190,7 +190,7 @@ namespace StraznikPracowni
                 if (ip == null) { SetStatus(link, "nie znam adresu"); continue; }
 
                 var request = new Dictionary<string, object> { ["op"] = ScreenProtocol.ShowOp, ["mode"] = "full" };
-                var ssl = LabClient.OpenStream(ip, st.Name, st.Pin, request, _cert, out string error, _port);
+                var ssl = LabClient.OpenStream(ip, st.Name, st.Pin, request, _cert, out string error, _port, sendBuffer: 128 * 1024);
                 if (ssl == null)
                 {
                     SetStatus(link, error != null && error.StartsWith("Komputer nie odpowiada") ? "wyłączony" : error ?? "brak połączenia");

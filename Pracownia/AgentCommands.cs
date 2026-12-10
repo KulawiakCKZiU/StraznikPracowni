@@ -82,6 +82,52 @@ namespace StraznikPracowni
                         return result;
                     }
 
+                    case "personalize.get":
+                        lock (Sync) return Ok(PersonalizeState());
+
+                    case "personalize.screen":
+                    {
+                        int display = Minutes(request, "display"), saver = Minutes(request, "saver"), sleep = Minutes(request, "sleep");
+                        bool locked = request.Bool("locked");
+                        List<string> problems;
+                        lock (Sync)
+                        {
+                            problems = PersonalizationService.SetScreen(display, saver, sleep, locked);
+                            // Wygaszacz zalogowanego ucznia – od razu (Windows czyta go z rejestru dopiero przy logowaniu).
+                            TryInSession(problems, UserSession.ApplyScreenSaver(saver));
+                        }
+                        AgentLog.Write($"{remote}: ekran {display} min, wygaszacz {saver} min, uśpienie {sleep} min, blokada {(locked ? "tak" : "nie")}");
+                        return WithWarnings(Ok(PersonalizeState()), problems);
+                    }
+
+                    case "personalize.theme":
+                    {
+                        bool dark = request.Bool("dark"), locked = request.Bool("locked");
+                        List<string> problems;
+                        lock (Sync)
+                        {
+                            problems = PersonalizationService.SetTheme(dark, locked);
+                            TryInSession(problems, UserSession.BroadcastSettingChange("ImmersiveColorSet"));
+                        }
+                        AgentLog.Write($"{remote}: motyw {(dark ? "ciemny" : "jasny")}, blokada {(locked ? "tak" : "nie")}");
+                        return WithWarnings(Ok(PersonalizeState()), problems);
+                    }
+
+                    case "personalize.taskbar":
+                    {
+                        int search = (int)request.Long("search");
+                        if (search < 0 || search > 2) return Fail("Nieprawidłowe ustawienie wyszukiwania.");
+                        bool taskView = request.Bool("taskView"), widgets = request.Bool("widgets"), locked = request.Bool("locked");
+                        List<string> problems;
+                        lock (Sync)
+                        {
+                            problems = PersonalizationService.SetTaskbar(search, taskView, widgets, locked);
+                            TryInSession(problems, UserSession.BroadcastSettingChange("TraySettings"));
+                        }
+                        AgentLog.Write($"{remote}: pasek zadań – wyszukaj {search}, widok zadań {taskView}, widżety {widgets}, blokada {(locked ? "tak" : "nie")}");
+                        return WithWarnings(Ok(PersonalizeState()), problems);
+                    }
+
                     case "screen.lock":
                         ScreenDisplay.Lock(request.Str("message"));
                         AgentLog.Write($"{remote}: blokada ekranu");
@@ -132,9 +178,47 @@ namespace StraznikPracowni
             }
             catch (Exception ex)
             {
-                AgentLog.Write($"{remote}: błąd polecenia {op}: {ex.Message}");
+                AgentLog.Write($"{remote}: błąd polecenia {op}: {ex}");
                 return Fail(ex.Message);
             }
+        }
+
+        private static int Minutes(Dictionary<string, object> request, string name) =>
+            (int)Math.Max(0, Math.Min(24 * 60, request.Long(name)));
+
+        /// <summary>Odświeżenie w sesji ucznia jest dodatkiem – błąd nie przerywa zmiany ustawień.</summary>
+        private static void TryInSession(List<string> problems, Func<bool> action)
+        {
+            try { action(); }
+            catch (Exception ex) { problems.Add("odświeżenie u zalogowanego ucznia: " + ex.Message); }
+        }
+
+        private static Dictionary<string, object> WithWarnings(Dictionary<string, object> result, List<string> problems)
+        {
+            if (problems != null && problems.Count > 0) result["warnings"] = problems;
+            return result;
+        }
+
+        /// <summary>Bieżące ustawienia personalizacji (konsola wypełnia nimi okno „Personalizacja”).</summary>
+        private static Dictionary<string, object> PersonalizeState()
+        {
+            var taskbar = PersonalizationService.GetTaskbar();
+            var (wallChoice, wallLocked) = PolicyService.GetWallpaperState();
+            return new Dictionary<string, object>
+            {
+                ["display"] = PersonalizationService.GetDisplayOffMinutes(),
+                ["saver"] = PersonalizationService.GetScreenSaverMinutes(),
+                ["sleep"] = PersonalizationService.GetSleepMinutes(),
+                ["screenLocked"] = PersonalizationService.IsScreenLocked(),
+                ["dark"] = PersonalizationService.IsDarkTheme(),
+                ["themeLocked"] = PersonalizationService.IsThemeLocked(),
+                ["search"] = taskbar.Search,
+                ["taskView"] = taskbar.TaskView,
+                ["widgets"] = taskbar.Widgets,
+                ["taskbarLocked"] = taskbar.Locked,
+                ["wallpaper"] = wallChoice,
+                ["wallpaperLocked"] = wallLocked,
+            };
         }
 
         private static bool IsColor(string s) =>

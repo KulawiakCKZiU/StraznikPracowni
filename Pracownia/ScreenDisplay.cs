@@ -61,6 +61,8 @@ namespace StraznikPracowni
         {
             client.NoDelay = true;
             client.ReceiveTimeout = 20000; // konsola wysyła PING co 5 s
+            // Mały bufor odbioru: zaległy obraz nie może czekać w TCP (Windows sam powiększa okno do kilku MB = sekundy obrazu).
+            try { client.ReceiveBufferSize = 256 * 1024; } catch { }
             var show = new Show { Ssl = ssl, Client = client, Full = request.Str("mode") != "window" };
             LabProtocol.Write(ssl, new Dictionary<string, object> { ["ok"] = true });
 
@@ -76,6 +78,31 @@ namespace StraznikPracowni
             EnsureWatch();
             AgentLog.Write($"Ekran nauczyciela: początek pokazu ({remote}, {(show.Full ? "pełny ekran" : "okno")})");
 
+            // Sieć -> krótka kolejka -> pomocnik. Odbieramy zawsze na bieżąco; gdy pomocnik nie nadąża,
+            // zaległe klatki idą do kosza i czekamy na klatkę kluczową – obraz przeskakuje, ale nie zostaje w tyle.
+            const int MaxQueued = 8; // ok. 130 ms przy 60 kl/s
+            var queue = new Queue<byte[]>();
+            bool waitKey = false, done = false;
+            int dropped = 0;
+            long lastKeyRequest = 0;
+            var writer = new Thread(() =>
+            {
+                for (;;)
+                {
+                    byte[] next;
+                    lock (queue)
+                    {
+                        while (queue.Count == 0 && !done) Monitor.Wait(queue);
+                        if (queue.Count == 0) return;
+                        next = queue.Dequeue();
+                    }
+                    ScreenStream.Helper h;
+                    lock (Sync) h = _helper;
+                    if (h != null) Send(h, next);
+                }
+            }) { IsBackground = true, Name = "Ekran nauczyciela: do pomocnika" };
+            writer.Start();
+
             try
             {
                 for (;;)
@@ -90,13 +117,25 @@ namespace StraznikPracowni
                         lock (show.WriteLock) ScreenProtocol.WriteBody(ssl, pong);
                         continue;
                     }
-                    if (type != ScreenProtocol.Video) continue;
-                    ScreenStream.Helper h;
-                    lock (Sync) h = _helper;
-                    if (h != null) Send(h, body);
+                    if (type != ScreenProtocol.Video || body.Length < 13) continue;
+                    bool key = (body[9] & 1) != 0; // FrameHeader: width, height, flags (bit 0 = klatka kluczowa)
+                    bool askKey = false;
+                    lock (queue)
+                    {
+                        if (waitKey && !key) { dropped++; askKey = true; }
+                        else if (queue.Count >= MaxQueued) { dropped += queue.Count + 1; queue.Clear(); waitKey = true; askKey = true; }
+                        else { waitKey = false; queue.Enqueue(body); Monitor.Pulse(queue); }
+                    }
+                    if (askKey && Environment.TickCount - lastKeyRequest > 500)
+                    {
+                        lastKeyRequest = Environment.TickCount;
+                        lock (show.WriteLock) ScreenProtocol.WriteBody(ssl, new[] { ScreenProtocol.KeyFrame });
+                    }
                 }
             }
             catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException || ex is SocketException) { }
+            lock (queue) { done = true; queue.Clear(); Monitor.PulseAll(queue); }
+            if (dropped > 0) AgentLog.Write($"Ekran nauczyciela: komputer nie nadążał – pominięto {dropped} klatek");
 
             lock (Sync)
             {

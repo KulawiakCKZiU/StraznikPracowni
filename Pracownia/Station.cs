@@ -155,7 +155,8 @@ namespace StraznikPracowni
 
         public string PendingText =>
             ManualUpdate ? "Zaktualizuj agenta ręcznie (link)"
-            : "Czeka na włączenie: " + string.Join(", ", Pending.Keys.Select(k => k == "web" ? "strony" : k == "wallpaper" ? "tapeta" : k));
+            : "Czeka na włączenie: " + string.Join(", ", Pending.Keys.Select(k => k == "web" ? "strony" : k == "wallpaper" ? "tapeta" : k == "screen" ? "ekran i uśpienie"
+                : k == "theme" ? "motyw" : k == "taskbar" ? "pasek zadań" : k));
         public Visibility PendingVisibility => Pending.Count > 0 || ManualUpdate ? Visibility.Visible : Visibility.Collapsed;
 
         private static string FormatWhen(DateTime t) =>
