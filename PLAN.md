@@ -155,4 +155,10 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    Dto = publiczne pola ↔ JSON. Konta: lista scalona po nazwie („na 3 z 4”), zmiany na komputerach z kontem.
    Programy: tylko jeden komputer, dwuklik → okno plików w folderze programu. Pobieranie: „zainstalowany na N z M”,
    „Pobierz” = web.open u uczniów, baner „Odblokuj strony”; bez narzędzi nauczyciela (farma, Veyon hosts).
+   ✅ 2.13.0 commit 5afc2d0.
+   🧪 2.14.0: duże kafelki Pracowni – zamiast ikony podgląd ekranu (JPEG 480×270 ~16 KB co 4 s; małe kafelki i lista – miniatura 54×30 / 50×28,
+   okno niezminimalizowane). Agent: screen.snap → StraznikScreen.exe snap (DXGI + mipmapy + WIC JPEG, ~0,3 s).
+   ✅ 2.14.0: podgląd ekranów także na małych kafelkach i liście; mniejsze marginesy kafelków; pasek akcji bez ikon,
+   zawsze w jednym wierszu (ciaśniejszy, gdy brak miejsca); ciemne menu kontekstowe w całej aplikacji (Theme.xaml);
+   Wyłącz / Uruchom ponownie = InitiateShutdown z SHUTDOWN_INSTALL_UPDATES (oczekujące aktualizacje), zapas shutdown.exe.
 5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali, tryby (Lekcja/Sprawdzian/Wolne), harmonogram.

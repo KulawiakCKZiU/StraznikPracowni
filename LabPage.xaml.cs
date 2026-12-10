@@ -20,6 +20,11 @@ namespace StraznikPracowni
     {
         private readonly ObservableCollection<Station> _stations = new ObservableCollection<Station>();
         private readonly DispatcherTimer _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+
+        // Podgląd ekranów na dużych kafelkach: zrzut co kilka sekund z każdego włączonego komputera.
+        private readonly DispatcherTimer _snapTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        private readonly HashSet<Station> _snapping = new HashSet<Station>();
+        private readonly Dictionary<Station, DateTime> _snapPause = new Dictionary<Station, DateTime>();
         private bool _polling, _scanning, _started;
         private DateTime _lastScan = DateTime.MinValue;
 
@@ -32,9 +37,10 @@ namespace StraznikPracowni
             // Odświeżamy tylko wtedy, gdy zakładka jest widoczna.
             IsVisibleChanged += (s, e) =>
             {
-                if (IsVisible) { _timer.Start(); _ = PollAsync(scanIfDue: true); }
-                else _timer.Stop();
+                if (IsVisible) { _timer.Start(); _snapTimer.Start(); _ = PollAsync(scanIfDue: true); SnapAll(); }
+                else { _timer.Stop(); _snapTimer.Stop(); }
             };
+            _snapTimer.Tick += (s, e) => SnapAll();
             Loaded += (s, e) => { Start(); UpdateInstallerButton(); };
         }
 
@@ -59,6 +65,49 @@ namespace StraznikPracowni
             bool changed = LabStore.View != view;
             LabStore.View = view;
             if (_started && changed) LabStore.Save(_stations);
+        }
+
+        /// <summary>Pobiera zrzuty ekranów (gdy okno nie jest zminimalizowane).</summary>
+        private void SnapAll()
+        {
+            var window = Window.GetWindow(this);
+            if (!IsVisible || window == null || window.WindowState == WindowState.Minimized) return;
+            foreach (var st in _stations.Where(s => s.IsOnline).ToList())
+            {
+                if (_snapping.Contains(st)) continue;
+                if (_snapPause.TryGetValue(st, out var until) && DateTime.Now < until) continue;
+                _ = SnapAsync(st);
+            }
+        }
+
+        private async Task SnapAsync(Station st)
+        {
+            _snapping.Add(st);
+            try
+            {
+                var reply = await StationClient.SendAsync(st, new Dictionary<string, object> { ["op"] = "screen.snap" }, 12000);
+                string jpeg = reply.Ok ? reply.Data?.Str("jpeg") : null;
+                if (jpeg == null)
+                {
+                    // Starszy agent (zaktualizuje się sam) albo brak obrazu – spróbujemy za chwilę.
+                    _snapPause[st] = DateTime.Now.AddSeconds(reply.State == StationState.Online ? 30 : 10);
+                    if (reply.State != StationState.Online) st.SetScreen(null);
+                    return;
+                }
+                var image = await Task.Run(() =>
+                {
+                    var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                    bmp.BeginInit();
+                    bmp.StreamSource = new System.IO.MemoryStream(Convert.FromBase64String(jpeg));
+                    bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                    bmp.EndInit();
+                    bmp.Freeze();
+                    return bmp;
+                });
+                st.SetScreen(image);
+            }
+            catch { _snapPause[st] = DateTime.Now.AddSeconds(30); }
+            finally { _snapping.Remove(st); }
         }
 
         private void AddStation(Station st)
@@ -568,6 +617,44 @@ namespace StraznikPracowni
         {
             var scope = ManageScope(sender, "Czyszczenie");
             if (scope != null) OpenManage("Czyszczenie", scope, new CleanupPage(scope));
+        }
+
+        /// <summary>
+        /// Przyciski paska w jednym wierszu: gdy się nie mieszczą – wersja ciaśniejsza. Najpierw szacunek z zapasem przy zmianie szerokości,
+        /// potem kontrola po ułożeniu – zaokrąglanie do pikseli przy skalowaniu ekranu potrafi dodać kilka pikseli.
+        /// </summary>
+        private void ActionBar_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (!e.WidthChanged) return;
+            var bar = (Border)sender;
+            double available = bar.ActualWidth - bar.Padding.Left - bar.Padding.Right - bar.BorderThickness.Left - bar.BorderThickness.Right;
+            SetBarCompact(false);
+            ActionButtons.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            SetBarCompact(ActionButtons.DesiredSize.Width + 24 > available);
+        }
+
+        /// <summary>Po ułożeniu: jeśli przyciski mimo wszystko zawinęły się do drugiego wiersza – same ikony.</summary>
+        private void ActionButtons_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (_barCompact) return;
+            var buttons = ActionButtons.Children.OfType<Button>().Where(b => b.IsVisible).ToList();
+            if (buttons.Count < 2) return;
+            double first = buttons[0].TranslatePoint(new Point(), ActionButtons).Y;
+            if (buttons.Any(b => Math.Abs(b.TranslatePoint(new Point(), ActionButtons).Y - first) > 2)) SetBarCompact(true);
+        }
+
+        private bool _barCompact;
+
+        private void SetBarCompact(bool compact)
+        {
+            // Same napisy; gdy się nie mieszczą – ciaśniejsze przyciski i mniejsza czcionka.
+            _barCompact = compact;
+            foreach (var button in ActionButtons.Children.OfType<Button>())
+            {
+                button.Padding = compact ? new Thickness(7, 0, 7, 0) : new Thickness(12, 0, 12, 0);
+                button.Margin = compact ? new Thickness(0, 8, 4, 0) : new Thickness(0, 8, 6, 0);
+                button.FontSize = compact ? 12 : 12.5;
+            }
         }
 
         private void Files_Click(object sender, RoutedEventArgs e)

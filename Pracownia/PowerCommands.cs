@@ -90,15 +90,58 @@ namespace StraznikPracowni
                 var sw = Stopwatch.StartNew();
                 PrepareWakeOnLan();
                 delay = Math.Max(0, delay - (int)sw.Elapsed.TotalSeconds);
-                RunShutdownExe($"/s /f /t {delay} /d p:0:0 /c \"{text}\"");
+                Shutdown(restart, delay, text);
             }
             else
             {
                 // Uczeń od razu widzi systemowe ostrzeżenie z odliczaniem; przygotowanie WoL w tym czasie.
-                RunShutdownExe($"{(restart ? "/r" : "/s")} /f /t {delay} /d p:0:0 /c \"{text}\"");
+                Shutdown(restart, delay, text);
                 if (!restart) PrepareWakeOnLan();
             }
         }
+
+        /// <summary>
+        /// Wyłączenie / restart jak „Aktualizuj i wyłącz” („Aktualizuj i uruchom ponownie”): jeśli Windows ma pobrane
+        /// aktualizacje czekające na instalację, instaluje je przy tej okazji; bez nich – zwykłe wyłączenie.
+        /// Pełne wyłączenie (bez szybkiego uruchamiania), programy uczniów zamykane bez pytania.
+        /// Gdyby się nie udało – jak dotąd shutdown.exe.
+        /// </summary>
+        private static void Shutdown(bool restart, int delay, string text)
+        {
+            const uint ForceOthers = 0x1, ForceSelf = 0x2, Restart = 0x4, PowerOff = 0x8, InstallUpdates = 0x40;
+            const uint ReasonPlanned = 0x80000000;
+            uint flags = ForceOthers | ForceSelf | InstallUpdates | (restart ? Restart : PowerOff);
+            EnableShutdownPrivilege();
+            uint rc = InitiateShutdown(null, delay > 0 ? text : null, (uint)delay, flags, ReasonPlanned);
+            AgentLog.Write($"{(restart ? "Restart" : "Wyłączenie")} z instalacją oczekujących aktualizacji: " + (rc == 0 ? "OK" : "błąd " + rc));
+            if (rc != 0) RunShutdownExe($"{(restart ? "/r" : "/s")} /f /t {delay} /d p:0:0 /c \"{text}\"");
+        }
+
+        private static void EnableShutdownPrivilege()
+        {
+            if (!OpenProcessToken(Process.GetCurrentProcess().Handle, 0x0020 | 0x0008 /* ADJUST_PRIVILEGES | QUERY */, out IntPtr token)) return;
+            try
+            {
+                var tp = new TOKEN_PRIVILEGES { Count = 1, Attributes = 0x2 /* SE_PRIVILEGE_ENABLED */ };
+                if (LookupPrivilegeValue(null, "SeShutdownPrivilege", out tp.Luid))
+                    AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+            }
+            finally { CloseHandle(token); }
+        }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        private struct TOKEN_PRIVILEGES { public uint Count; public long Luid; public uint Attributes; }
+
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+        private static extern uint InitiateShutdown(string machine, string message, uint gracePeriod, uint flags, uint reason);
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool LookupPrivilegeValue(string system, string name, out long luid);
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TOKEN_PRIVILEGES state, uint length, IntPtr previous, IntPtr returnLength);
+        [DllImport("kernel32.dll")]
+        private static extern bool CloseHandle(IntPtr handle);
 
         private static int RunShutdownExe(string args)
         {

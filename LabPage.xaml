@@ -6,7 +6,7 @@
         <Style x:Key="StationTile" TargetType="CheckBox">
             <Setter Property="Width" Value="268" />
             <Setter Property="Margin" Value="0,0,14,14" />
-            <Setter Property="Padding" Value="18,16" />
+            <Setter Property="Padding" Value="4" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
@@ -42,7 +42,7 @@
         </Style>
         <Style x:Key="StationTileSmall" TargetType="CheckBox" BasedOn="{StaticResource StationTile}">
             <Setter Property="Width" Value="196" />
-            <Setter Property="Padding" Value="14,12" />
+            <Setter Property="Padding" Value="6" />
             <Setter Property="Margin" Value="0,0,10,10" />
         </Style>
         <Style x:Key="StationRow" TargetType="CheckBox" BasedOn="{StaticResource StationTile}">
@@ -107,16 +107,27 @@
             <CheckBox Style="{StaticResource StationTile}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
                       Opacity="{Binding TileOpacity}" ToolTip="{Binding Tooltip}" ContextMenu="{StaticResource StationMenu}">
                 <StackPanel>
+                    <!-- Podgląd ekranu (zrzut co kilka sekund); bez obrazu – ikona komputera -->
+                    <Border Height="146" CornerRadius="14" Background="#40000000">
+                        <Grid>
+                            <TextBlock Text="&#xE7F8;" Style="{StaticResource Icon}" FontSize="34" Foreground="{StaticResource TextDimBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding NoScreenVisibility}" />
+                            <Border CornerRadius="14" Visibility="{Binding ScreenVisibility}" BorderBrush="#26FFFFFF" BorderThickness="1">
+                                <Border.Background>
+                                    <ImageBrush ImageSource="{Binding Screen}" Stretch="UniformToFill" />
+                                </Border.Background>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <StackPanel Margin="12,12,12,10">
                     <!-- Nazwa + stan -->
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Border Width="38" Height="38" CornerRadius="11" Background="{StaticResource PrimaryGradient}">
-                            <TextBlock Text="&#xE7F8;" Style="{StaticResource Icon}" FontSize="17" Foreground="White" />
-                        </Border>
-                        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="15.5" TextTrimming="CharacterEllipsis" />
                             <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                 <Ellipse Width="8" Height="8" Fill="{Binding StatusBrush}" VerticalAlignment="Center" />
@@ -161,6 +172,7 @@
 
                     <TextBlock Text="{Binding DetailsText}" Style="{StaticResource Caption}" FontSize="12" Margin="0,4,0,0"
                                Visibility="{Binding OnlineVisibility}" />
+                    </StackPanel>
                 </StackPanel>
             </CheckBox>
         </DataTemplate>
@@ -175,10 +187,17 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Border Width="30" Height="30" CornerRadius="9" Background="{StaticResource PrimaryGradient}">
-                            <TextBlock Text="&#xE7F8;" Style="{StaticResource Icon}" FontSize="13" Foreground="White" />
-                        </Border>
-                        <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                        <Grid Width="54" Height="30">
+                            <Border CornerRadius="6" Background="{StaticResource PrimaryGradient}" Visibility="{Binding NoScreenVisibility}">
+                                <TextBlock Text="&#xE7F8;" Style="{StaticResource Icon}" FontSize="13" Foreground="White" />
+                            </Border>
+                            <Border CornerRadius="6" Visibility="{Binding ScreenVisibility}" BorderBrush="#33FFFFFF" BorderThickness="1">
+                                <Border.Background>
+                                    <ImageBrush ImageSource="{Binding Screen}" Stretch="UniformToFill" />
+                                </Border.Background>
+                            </Border>
+                        </Grid>
+                        <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
                             <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
                                 <Ellipse Width="7" Height="7" Fill="{Binding StatusBrush}" VerticalAlignment="Center" />
@@ -188,9 +207,9 @@
                         </StackPanel>
                     </Grid>
                     <TextBlock Text="{Binding UserText}" Foreground="{Binding UserBrush}" FontStyle="{Binding UserStyle}"
-                               FontSize="12.5" Margin="0,9,0,0" TextTrimming="CharacterEllipsis" />
+                               FontSize="12.5" Margin="4,7,4,2" TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="{Binding PendingText}" Foreground="{StaticResource OrangeBrush}" FontSize="11.5" FontWeight="SemiBold"
-                               Margin="0,4,0,0" TextTrimming="CharacterEllipsis" Visibility="{Binding PendingVisibility}" />
+                               Margin="4,2,4,2" TextTrimming="CharacterEllipsis" Visibility="{Binding PendingVisibility}" />
                 </StackPanel>
             </CheckBox>
         </DataTemplate>
@@ -207,9 +226,16 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Border Width="28" Height="28" CornerRadius="8" Background="{StaticResource PrimaryGradient}">
-                        <TextBlock Text="&#xE7F8;" Style="{StaticResource Icon}" FontSize="12" Foreground="White" />
-                    </Border>
+                    <Grid Width="50" Height="28">
+                            <Border CornerRadius="6" Background="{StaticResource PrimaryGradient}" Visibility="{Binding NoScreenVisibility}">
+                                <TextBlock Text="&#xE7F8;" Style="{StaticResource Icon}" FontSize="12" Foreground="White" />
+                            </Border>
+                            <Border CornerRadius="6" Visibility="{Binding ScreenVisibility}" BorderBrush="#33FFFFFF" BorderThickness="1">
+                                <Border.Background>
+                                    <ImageBrush ImageSource="{Binding Screen}" Stretch="UniformToFill" />
+                                </Border.Background>
+                            </Border>
+                        </Grid>
                     <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
                         <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{Binding AddressText}" Style="{StaticResource Caption}" FontSize="11.5" />
@@ -291,6 +317,9 @@
             <Setter Property="Padding" Value="10,0" />
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="Margin" Value="0,8,6,0" />
+        </Style>
+        <Style x:Key="BarLabel" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,0,0,0" />
         </Style>
         <Style x:Key="BarIcon" TargetType="TextBlock" BasedOn="{StaticResource Icon}">
             <Setter Property="FontSize" Value="12.5" />
@@ -410,24 +439,22 @@
         </Border>
 
         <!-- Akcje dla zaznaczonych: opis u góry, przyciski pod spodem (zawijają się w wąskim oknie) -->
-        <Border Grid.Row="3" Style="{StaticResource Card}" Padding="20,12,20,14" Margin="0,6,0,0">
+        <Border Grid.Row="3" Style="{StaticResource Card}" Padding="20,12,20,14" Margin="0,6,0,0" SizeChanged="ActionBar_SizeChanged">
             <StackPanel>
                 <TextBlock TextTrimming="CharacterEllipsis">
                     <Run x:Name="SelectionText" FontWeight="SemiBold" FontSize="14" /><Run Text="   ·   " Foreground="{StaticResource TextMutedBrush}" /><Run x:Name="SelectionHint" Foreground="{StaticResource TextMutedBrush}" FontSize="13" Text="Kliknij kafelki, aby zaznaczyć komputery." />
                 </TextBlock>
-                <WrapPanel x:Name="ActionButtons" IsEnabled="False">
+                <WrapPanel x:Name="ActionButtons" IsEnabled="False" SizeChanged="ActionButtons_SizeChanged">
                     <Button Style="{StaticResource BarButton}" Click="Present_Click"
                             ToolTip="Pokaż uczniom swój ekran albo jedno okno – na pełnym ekranie, z blokadą ich myszy i klawiatury">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE7F4;" Style="{StaticResource BarIcon}" />
-                            <TextBlock Text="Prezentacja…" />
+                            <TextBlock Text="Prezentacja" Style="{StaticResource BarLabel}" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="LockButton" Style="{StaticResource BarButton}" Click="DropMenu_Click"
                             ToolTip="Czarny ekran z komunikatem, mysz i klawiatura zablokowane">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE72E;" Style="{StaticResource BarIcon}" />
-                            <TextBlock Text="Blokada" />
+                            <TextBlock Text="Blokada" Style="{StaticResource BarLabel}" />
                             <TextBlock Text="&#xE70D;" Style="{StaticResource BarIcon}" FontSize="10" Margin="7,1,0,0" />
                         </StackPanel>
                         <Button.ContextMenu>
@@ -440,8 +467,7 @@
                     <Button x:Name="WebButton" Style="{StaticResource BarButton}" Click="DropMenu_Click"
                             ToolTip="Blokada stron i otwieranie strony na zaznaczonych komputerach">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE774;" Style="{StaticResource BarIcon}" />
-                            <TextBlock Text="WWW" />
+                            <TextBlock Text="WWW" Style="{StaticResource BarLabel}" />
                             <TextBlock Text="&#xE70D;" Style="{StaticResource BarIcon}" FontSize="10" Margin="7,1,0,0" />
                         </StackPanel>
                         <Button.ContextMenu>
@@ -456,22 +482,19 @@
                     <Button Style="{StaticResource BarButton}" Click="Personalize_Click"
                             ToolTip="Ekran i uśpienie, motyw systemu, pasek zadań i tapeta zaznaczonych komputerów">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE771;" Style="{StaticResource BarIcon}" />
-                            <TextBlock Text="Personalizacja…" />
+                            <TextBlock Text="Personalizacja" Style="{StaticResource BarLabel}" />
                         </StackPanel>
                     </Button>
                     <Button Style="{StaticResource BarButton}" Click="Power_Click"
                             ToolTip="Włącz, wyłącz, uruchom ponownie, wyloguj albo zaloguj zaznaczone komputery">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE7E8;" Style="{StaticResource BarIcon}" />
-                            <TextBlock Text="Zasilanie…" />
+                            <TextBlock Text="Zasilanie" Style="{StaticResource BarLabel}" />
                         </StackPanel>
                     </Button>
                     <Button Style="{StaticResource BarButton}" Click="DropMenu_Click"
                             ToolTip="Wyślij pliki na zaznaczone komputery albo zbierz od uczniów prace">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE8B7;" Style="{StaticResource BarIcon}" />
-                            <TextBlock Text="Pliki" />
+                            <TextBlock Text="Pliki" Style="{StaticResource BarLabel}" />
                             <TextBlock Text="&#xE70D;" Style="{StaticResource BarIcon}" FontSize="10" Margin="7,1,0,0" />
                         </StackPanel>
                         <Button.ContextMenu>
@@ -484,8 +507,7 @@
                     <Button Style="{StaticResource BarButton}" Click="DropMenu_Click"
                             ToolTip="Konta, programy, pobieranie i czyszczenie zaznaczonych komputerów – jak zakładki konsoli">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE912;" Style="{StaticResource BarIcon}" />
-                            <TextBlock Text="Zarządzaj" />
+                            <TextBlock Text="Zarządzaj" Style="{StaticResource BarLabel}" />
                             <TextBlock Text="&#xE70D;" Style="{StaticResource BarIcon}" FontSize="10" Margin="7,1,0,0" />
                         </StackPanel>
                         <Button.ContextMenu>

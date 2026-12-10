@@ -82,6 +82,15 @@ namespace StraznikPracowni
                         return result;
                     }
 
+                    case "screen.snap":
+                    {
+                        // Mały zrzut ekranu (JPEG ~480×270) do kafelka w konsoli. Jeden naraz – kolejne czekają.
+                        byte[] jpeg;
+                        lock (SnapSync) jpeg = Snapshot();
+                        return jpeg == null ? Fail("Nie udało się pobrać obrazu ekranu.")
+                            : Ok(new Dictionary<string, object> { ["jpeg"] = Convert.ToBase64String(jpeg) });
+                    }
+
                     case "personalize.get":
                         lock (Sync) return Ok(PersonalizeState());
 
@@ -182,6 +191,20 @@ namespace StraznikPracowni
             {
                 AgentLog.Write($"{remote}: błąd polecenia {op}: {ex}");
                 return Fail(ex.Message);
+            }
+        }
+
+        private static readonly object SnapSync = new object();
+
+        /// <summary>Uruchamia pomocnika „snap” w sesji przy monitorze i odbiera jego JPEG (null = brak obrazu).</summary>
+        private static byte[] Snapshot()
+        {
+            using (var helper = ScreenStream.Helper.Start(ScreenStream.HelperExe(), "snap"))
+            using (var ms = new MemoryStream())
+            {
+                var copy = helper.Output.CopyToAsync(ms);
+                if (!copy.Wait(8000)) return null; // zawieszony pomocnik – Dispose go zamknie
+                return ms.Length > 2 ? ms.ToArray() : null;
             }
         }
 

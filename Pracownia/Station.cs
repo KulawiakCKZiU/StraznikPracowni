@@ -53,6 +53,20 @@ namespace StraznikPracowni
         /// <summary>Odświeża wszystkie powiązania kafelka.</summary>
         public void Changed() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
 
+        // ---------- Podgląd ekranu na dużym kafelku ----------
+
+        /// <summary>Ostatni zrzut ekranu (JPEG ~480×270); null = brak.</summary>
+        public System.Windows.Media.ImageSource Screen { get; private set; }
+        public Visibility ScreenVisibility => Screen != null && IsOnline ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility NoScreenVisibility => Screen != null && IsOnline ? Visibility.Collapsed : Visibility.Visible;
+
+        public void SetScreen(System.Windows.Media.ImageSource image)
+        {
+            Screen = image;
+            foreach (var name in new[] { nameof(Screen), nameof(ScreenVisibility), nameof(NoScreenVisibility) })
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        }
+
         public void Apply(AgentReply reply)
         {
             State = reply.State;

@@ -27,8 +27,8 @@ namespace StraznikPracowni
                 ? $"Wake-on-LAN – wyślę sygnał do {wakeable} {Pc2(wakeable)}." + (offlineNoMac > 0 ? $" {offlineNoMac} bez znanego adresu MAC." : "")
                 : offlineNoMac > 0 ? "Wyłączone komputery nie połączyły się jeszcze z konsolą – nie znam ich adresu MAC."
                 : "Wszystkie zaznaczone komputery są włączone.";
-            ShutdownCaption.Text = online > 0 ? $"{online} {Pc(online)} – pełne wyłączenie (da się potem włączyć z konsoli)." : "Brak włączonych komputerów.";
-            RestartCaption.Text = online > 0 ? $"{online} {Pc(online)}." : "Brak włączonych komputerów.";
+            ShutdownCaption.Text = online > 0 ? $"{online} {Pc(online)} – pełne wyłączenie z instalacją oczekujących aktualizacji Windows (da się potem włączyć z konsoli)." : "Brak włączonych komputerów.";
+            RestartCaption.Text = online > 0 ? $"{online} {Pc(online)} – z instalacją oczekujących aktualizacji Windows." : "Brak włączonych komputerów.";
             LogoffCaption.Text = loggedIn > 0 ? $"{loggedIn} {UiHelpers.Plural(loggedIn, "uczeń", "uczniów", "uczniów")} – komputer zostaje włączony."
                 : "Nikt nie jest zalogowany.";
             LogonCaption.Text = online > 0 ? $"{online} {Pc(online)} – wybierz konto i podaj hasło (np. na początku lekcji)." : "Brak włączonych komputerów.";

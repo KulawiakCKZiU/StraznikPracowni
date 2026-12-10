@@ -58,6 +58,8 @@
 #include <dwrite.h>
 #pragma comment(lib, "d2d1.lib")
 #pragma comment(lib, "dwrite.lib")
+#include <wincodec.h>
+#pragma comment(lib, "windowscodecs.lib")
 // Przechwytywanie jednego okna (Windows.Graphics.Capture, Windows 10 1903+)
 #define _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS // C++/WinRT z SDK 19041
 #include <winrt/Windows.Foundation.h>
@@ -2437,6 +2439,81 @@ static int RunDisplay()
 }
 
 // Test opóźnienia dekodera: pakiety VIDEO na stdin, na stdout PkInfo "F" po każdej zdekodowanej klatce.
+// Jeden zrzut ekranu głównego jako JPEG (1/4 rozdzielczości, np. 480x270) na wyjście – podgląd na kafelku konsoli.
+static int RunSnap()
+{
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    Capture cap;
+    cap.shift = 2;
+    std::string error;
+    if (!cap.Init(error)) return 2;
+
+    // Pierwsza klatka po DuplicateOutput zawiera cały obraz pulpitu; czekamy na nią najwyżej ~1,5 s.
+    bool got = false;
+    for (int attempt = 0; attempt < 3 && !got; attempt++)
+    {
+        DXGI_OUTDUPL_FRAME_INFO fi;
+        IDXGIResource* res = nullptr;
+        HRESULT hr = cap.dup->AcquireNextFrame(500, &fi, &res);
+        if (hr == DXGI_ERROR_WAIT_TIMEOUT) continue;
+        if (FAILED(hr)) return 3;
+        ID3D11Texture2D* tex = nullptr;
+        if (fi.LastPresentTime.QuadPart != 0 && SUCCEEDED(res->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&tex)))
+        {
+            cap.Grab(tex);
+            tex->Release();
+            got = true;
+        }
+        res->Release();
+        cap.dup->ReleaseFrame();
+    }
+    if (!got) return 4;
+
+    D3D11_MAPPED_SUBRESOURCE m;
+    if (FAILED(cap.ctx->Map(cap.staging, 0, D3D11_MAP_READ, 0, &m))) return 5;
+    std::vector<BYTE> pixels((size_t)cap.h * cap.w * 4);
+    for (int y = 0; y < cap.h; y++)
+        memcpy(&pixels[(size_t)y * cap.w * 4], (const BYTE*)m.pData + (size_t)y * m.RowPitch, (size_t)cap.w * 4);
+    cap.ctx->Unmap(cap.staging, 0);
+
+    IWICImagingFactory* wic = nullptr;
+    IWICBitmap* bmp = nullptr;
+    IStream* stream = nullptr;
+    IWICBitmapEncoder* enc = nullptr;
+    IWICBitmapFrameEncode* frame = nullptr;
+    IPropertyBag2* props = nullptr;
+    int rc = 6;
+    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))) &&
+        SUCCEEDED(wic->CreateBitmapFromMemory(cap.w, cap.h, GUID_WICPixelFormat32bppBGRA, cap.w * 4, (UINT)pixels.size(), pixels.data(), &bmp)) &&
+        SUCCEEDED(CreateStreamOnHGlobal(nullptr, TRUE, &stream)) &&
+        SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatJpeg, nullptr, &enc)) &&
+        SUCCEEDED(enc->Initialize(stream, WICBitmapEncoderNoCache)) &&
+        SUCCEEDED(enc->CreateNewFrame(&frame, &props)))
+    {
+        PROPBAG2 opt = {};
+        opt.pstrName = const_cast<LPOLESTR>(L"ImageQuality");
+        VARIANT v; VariantInit(&v); v.vt = VT_R4; v.fltVal = 0.72f;
+        props->Write(1, &opt, &v);
+        WICPixelFormatGUID fmt = GUID_WICPixelFormat24bppBGR;
+        if (SUCCEEDED(frame->Initialize(props)) && SUCCEEDED(frame->SetSize(cap.w, cap.h)) && SUCCEEDED(frame->SetPixelFormat(&fmt)) &&
+            SUCCEEDED(frame->WriteSource(bmp, nullptr)) && SUCCEEDED(frame->Commit()) && SUCCEEDED(enc->Commit()))
+        {
+            HGLOBAL mem = nullptr;
+            if (SUCCEEDED(GetHGlobalFromStream(stream, &mem)))
+            {
+                STATSTG st = {};
+                stream->Stat(&st, STATFLAG_NONAME);
+                const void* data = GlobalLock(mem);
+                rc = WriteAll(GetStdHandle(STD_OUTPUT_HANDLE), data, (DWORD)st.cbSize.QuadPart) ? 0 : 7;
+                GlobalUnlock(mem);
+            }
+        }
+    }
+    SafeRelease(props); SafeRelease(frame); SafeRelease(enc); SafeRelease(stream); SafeRelease(bmp); SafeRelease(wic);
+    cap.Release();
+    return rc;
+}
+
 static int RunDecodeTest()
 {
     g_out = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -2478,6 +2555,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         return RunViewer(argc >= 3 ? argv[2] : L"Podgląd", argc >= 4 && wcscmp(argv[3], L"control") == 0);
     if (argc >= 2 && wcscmp(argv[1], L"display") == 0) return RunDisplay();
     if (argc >= 2 && wcscmp(argv[1], L"dectest") == 0) return RunDecodeTest();
+    if (argc >= 2 && wcscmp(argv[1], L"snap") == 0) return RunSnap();
     if (argc >= 2 && wcscmp(argv[1], L"wall") == 0) return RunWall(argc >= 3 ? argv[2] : L"Podgląd pracowni");
     MessageBoxW(nullptr, L"Ten program uruchamia Strażnik Pracowni.", L"Strażnik Pracowni", MB_ICONINFORMATION);
     return 0;
