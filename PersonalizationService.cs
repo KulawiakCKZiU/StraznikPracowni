@@ -197,6 +197,7 @@ namespace StraznikPracowni
         // =====================================================================
 
         public static bool IsThemeLocked() => ReadAppInt("ThemeLocked") == 1;
+        public static bool IsTaskbarLocked() => ReadAppInt("TaskbarLocked") == 1;
 
         public static bool IsDarkTheme()
         {

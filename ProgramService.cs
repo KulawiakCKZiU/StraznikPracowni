@@ -231,8 +231,11 @@ namespace StraznikPracowni
                 ReadRun(hklm, RunKey32, StartupLocation.MachineRun32, entries);
                 ReadFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), StartupLocation.MachineFolder, entries);
             }
-            ReadRun(Registry.CurrentUser, RunKey, StartupLocation.UserRun, entries);
-            ReadFolder(Environment.GetFolderPath(Environment.SpecialFolder.Startup), StartupLocation.UserFolder, entries);
+            // Autostart konta użytkownika: w konsoli – konto administratora, w agencie (SYSTEM) – zalogowany uczeń.
+            using (var user = UserRoot())
+                ReadRun(user, RunKey, StartupLocation.UserRun, entries);
+            string userStartup = UserStartupFolder();
+            if (userStartup != null) ReadFolder(userStartup, StartupLocation.UserFolder, entries);
 
             var added = GetAddedMarkers();
             foreach (var e in entries)
@@ -319,9 +322,40 @@ namespace StraznikPracowni
         }
 
         private static RegistryKey RunRoot(StartupLocation location) =>
-            location == StartupLocation.UserRun
-                ? RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64)
-                : Hklm();
+            location == StartupLocation.UserRun ? UserRoot() : Hklm();
+
+        private static readonly bool RunningAsSystem = System.Security.Principal.WindowsIdentity.GetCurrent().IsSystem;
+
+        /// <summary>
+        /// Gałąź rejestru „bieżącego użytkownika”. Agent działa jako SYSTEM – jego HKCU to konto systemowe, więc bierzemy
+        /// gałąź ucznia zalogowanego przy monitorze (HKU\SID). Nikt nie jest zalogowany – HKCU (nic tam nie znajdziemy).
+        /// </summary>
+        private static RegistryKey UserRoot()
+        {
+            if (RunningAsSystem)
+            {
+                string sid = UserSession.ActiveUserSid();
+                var key = sid == null ? null : RegistryKey.OpenBaseKey(RegistryHive.Users, RegistryView.Registry64).OpenSubKey(sid, writable: true);
+                if (key != null) return key;
+            }
+            return RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+        }
+
+        /// <summary>Folder Autostart użytkownika (w agencie – zalogowanego ucznia); null = nie wiadomo.</summary>
+        private static string UserStartupFolder()
+        {
+            if (!RunningAsSystem) return Environment.GetFolderPath(Environment.SpecialFolder.Startup);
+            string sid = UserSession.ActiveUserSid();
+            if (sid == null) return null;
+            using (var users = RegistryKey.OpenBaseKey(RegistryHive.Users, RegistryView.Registry64))
+            using (var shell = users.OpenSubKey(sid + @"\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders"))
+                if (shell?.GetValue("Startup") is string path && path.Length > 0) return path;
+            using (var hklm = Hklm())
+            using (var profile = hklm.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\" + sid))
+                return profile?.GetValue("ProfileImagePath") is string home
+                    ? Path.Combine(Environment.ExpandEnvironmentVariables(home), @"AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup")
+                    : null;
+        }
 
         private static string MarkerName(StartupLocation location, string name) => location + "|" + name;
 
@@ -525,8 +559,8 @@ namespace StraznikPracowni
                 case StartupLocation.MachineRun: return (Hklm(), "Run");
                 case StartupLocation.MachineRun32: return (Hklm(), "Run32");
                 case StartupLocation.MachineFolder: return (Hklm(), "StartupFolder");
-                case StartupLocation.UserRun: return (RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64), "Run");
-                default: return (RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64), "StartupFolder");
+                case StartupLocation.UserRun: return (UserRoot(), "Run");
+                default: return (UserRoot(), "StartupFolder");
             }
         }
 

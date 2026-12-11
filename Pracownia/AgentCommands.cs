@@ -281,6 +281,10 @@ namespace StraznikPracowni
                 ["wallpaper"] = wallChoice,
                 ["wallpaperLocked"] = wallLocked,
                 ["screenLocked"] = ScreenDisplay.IsLocked,
+                // Blokady personalizacji (ikony na kafelku w konsoli).
+                ["displayLocked"] = PersonalizationService.IsScreenLocked(),
+                ["themeLocked"] = PersonalizationService.IsThemeLocked(),
+                ["taskbarLocked"] = PersonalizationService.IsTaskbarLocked(),
             };
         }
 

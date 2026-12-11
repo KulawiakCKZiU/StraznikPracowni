@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -35,6 +35,7 @@ namespace StraznikPracowni
         public long UptimeSeconds;
         public int Cpu, Ram;
         public bool WebBlocked, WallpaperLocked, ScreenLocked;
+        public bool DisplayLocked, ThemeLocked, TaskbarLocked; // blokady personalizacji (ekran i uśpienie, motyw, pasek zadań)
         public bool SessionLocked;    // ekran blokady Windows (np. po bezczynności)
         public string Wallpaper;
         public List<string> WebAllowed = new List<string>();
@@ -95,6 +96,9 @@ namespace StraznikPracowni
             Wallpaper = d.Str("wallpaper");
             WallpaperLocked = d.Bool("wallpaperLocked");
             ScreenLocked = d.Bool("screenLocked");
+            DisplayLocked = d.Bool("displayLocked");
+            ThemeLocked = d.Bool("themeLocked");
+            TaskbarLocked = d.Bool("taskbarLocked");
             SessionLocked = d.Bool("sessionLocked");
         }
 
@@ -149,13 +153,23 @@ namespace StraznikPracowni
         public Visibility WakeVisibility => State != StationState.Online && Mac != null ? Visibility.Visible : Visibility.Collapsed;
         public Visibility KeyChangedVisibility => State == StationState.KeyChanged ? Visibility.Visible : Visibility.Collapsed;
 
-        public string WebText => WebBlocked ? (WebAllowed.Count > 0 ? $"WWW: blokada (+{WebAllowed.Count})" : "WWW: blokada") : "WWW: wolne";
-        public Brush WebBg => WebBlocked ? Brushes2.LockedBg : Brushes2.FreeBg;
-        public Brush WebFg => WebBlocked ? Brushes2.LockedFg : Brushes2.FreeFg;
+        // Etykieta blokad: zawsze wszystkie ikony (jak na stronie Personalizacja / w menu WWW), kolor = stan:
+        // zielony – odblokowane, pomarańczowy – blokada częściowa, czerwony – pełna blokada.
+        public Brush DisplayLockBrush => LockBrush(DisplayLocked);
+        public Brush ThemeLockBrush => LockBrush(ThemeLocked);
+        public Brush TaskbarLockBrush => LockBrush(TaskbarLocked);
+        public Brush WallLockBrush => LockBrush(WallpaperLocked);
+        /// <summary>Strony zablokowane z listą dozwolonych = blokada częściowa.</summary>
+        public Brush WebLockBrush => !WebBlocked ? Brushes2.Green : WebAllowed.Count > 0 ? Brushes2.Orange : Brushes2.Red;
 
-        public string WallText => WallpaperLocked ? "Tapeta: blokada" : "Tapeta: wolna";
-        public Brush WallBg => WallpaperLocked ? Brushes2.LockedBg : Brushes2.FreeBg;
-        public Brush WallFg => WallpaperLocked ? Brushes2.LockedFg : Brushes2.FreeFg;
+        public string DisplayLockTip => "Ekran i uśpienie: " + (DisplayLocked ? "zablokowane" : "odblokowane");
+        public string ThemeLockTip => "Motyw: " + (ThemeLocked ? "zablokowany" : "odblokowany");
+        public string TaskbarLockTip => "Pasek zadań: " + (TaskbarLocked ? "zablokowany" : "odblokowany");
+        public string WallLockTip => "Tapeta: " + (WallpaperLocked ? "zablokowana" : "odblokowana");
+        public string WebLockTip => "Strony WWW: " + (!WebBlocked ? "odblokowane"
+            : WebAllowed.Count > 0 ? $"zablokowane oprócz dozwolonych ({string.Join(", ", WebAllowed)})" : "wszystkie zablokowane");
+
+        private static Brush LockBrush(bool locked) => locked ? Brushes2.Red : Brushes2.Green;
 
         public Visibility ScreenLockedVisibility => IsOnline && ScreenLocked ? Visibility.Visible : Visibility.Collapsed;
 
@@ -181,9 +195,7 @@ namespace StraznikPracowni
         private static class Brushes2
         {
             public static readonly Brush Green = F(0x2E, 0xE6, 0xA6), Cyan = F(0x19, 0xC3, 0xFF), Orange = F(0xFF, 0xB5, 0x47),
-                Pink = F(0xFF, 0x7A, 0xAE), Dim = F(0x6E, 0x6A, 0x9A), Text = F(0xFF, 0xFF, 0xFF), Muted = F(0xA2, 0x9E, 0xCB),
-                LockedBg = F(0xFF, 0x1F, 0x7A, 0x38), LockedFg = F(0xFF, 0x7A, 0xAE),
-                FreeBg = F(0x2E, 0xE6, 0xA6, 0x26), FreeFg = F(0x2E, 0xE6, 0xA6);
+                Pink = F(0xFF, 0x7A, 0xAE), Red = F(0xFF, 0x5C, 0x6C), Dim = F(0x6E, 0x6A, 0x9A), Text = F(0xFF, 0xFF, 0xFF), Muted = F(0xA2, 0x9E, 0xCB);
 
             private static Brush F(byte r, byte g, byte b, byte a = 0xFF)
             {

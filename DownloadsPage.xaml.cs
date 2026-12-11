@@ -31,6 +31,12 @@ namespace StraznikPracowni
             /// agent pobiera najnowszą wersję i instaluje ją po cichu na koncie zalogowanego ucznia.
             /// </summary>
             public string InstallManifest;
+            /// <summary>Ikona wbudowana w Strażnika (EmbeddedResource) – gdy programu nie ma na tym komputerze.</summary>
+            public string BuiltInIcon;
+            /// <summary>Ikona jest już kafelkiem (własne tło i zaokrąglenie) – bez naszego tła, na całą powierzchnię.</summary>
+            public bool IconIsTile;
+            /// <summary>Usługa w przeglądarce (praca na stronie, a nie pobieranie programu) – ikona „otwórz stronę”.</summary>
+            public bool WebLink;
             public bool Compact;  // mały kafelek (programy Adobe)
             public Border StatusPill;
             public TextBlock StatusText;
@@ -73,17 +79,20 @@ namespace StraznikPracowni
 
         private static readonly Download[] Adobe =
         {
-            new Download { Name = "Photoshop", Description = "Edycja zdjęć i grafika rastrowa",
+            new Download { Name = "Photoshop", Description = "Grafika rastrowa",
                            Url = "https://www.adobe.com/download/photoshop", Letters = "Ps", Gradient = "CyanGradient", InstalledMatch = "Photoshop" },
-            new Download { Name = "Illustrator", Description = "Grafika wektorowa, logo, ilustracje",
+            new Download { Name = "Illustrator", Description = "Grafika wektorowa",
                            Url = "https://www.adobe.com/download/illustrator", Letters = "Ai", Gradient = "OrangeGradient", InstalledMatch = "Illustrator" },
-            new Download { Name = "Lightroom", Description = "Wywoływanie i katalogowanie zdjęć",
+            new Download { Name = "Lightroom", Description = "Zdjęcia",
                            Url = "https://www.adobe.com/download/lightroom", Letters = "Lr", Gradient = "CyanGradient", InstalledMatch = "Lightroom" },
-            new Download { Name = "Audition", Description = "Nagrywanie i montaż dźwięku",
+            new Download { Name = "Audition", Description = "Dźwięk",
                            Url = "https://www.adobe.com/download/audition", Letters = "Au", Gradient = "GreenGradient", InstalledMatch = "Audition" },
-            new Download { Name = "Premiere Pro", Description = "Montaż wideo",
-                           Url = "https://www.adobe.com/download/premiere-pro", Letters = "Pr", Gradient = "PrimaryGradient", InstalledMatch = "Premiere Pro" },
-            new Download { Name = "Media Encoder", Description = "Eksport i konwersja wideo (do Premiere Pro)",
+            new Download { Name = "Podcast", Description = "Dźwięk",
+                           Url = "https://podcast.adobe.com/", Letters = "Pc", Gradient = "PrimaryGradient",
+                           BuiltInIcon = "podcast.png", IconIsTile = true, WebLink = true },
+            new Download { Name = "Premiere", Description = "Filmy",
+                           Url = "https://www.adobe.com/download/premiere-pro", Letters = "Pr", Gradient = "PrimaryGradient", InstalledMatch = "Premiere" },
+            new Download { Name = "Media Encoder", Description = "Filmy",
                            Url = "https://www.adobe.com/download/media-encoder", Letters = "Me", Gradient = "PrimaryGradient", InstalledMatch = "Media Encoder" },
         };
 
@@ -93,10 +102,9 @@ namespace StraznikPracowni
                            Url = "https://www.blender.org/download/", Letters = "B", Gradient = "OrangeGradient", InstalledMatch = "Blender" },
             new Download { Name = "Audacity", Description = "Nagrywanie i edycja dźwięku (bezpłatny)",
                            Url = "https://www.audacityteam.org/download/", Letters = "A", Gradient = "PrimaryGradient", InstalledMatch = "Audacity" },
-            SublimeText(),
             new Download { Name = "Ścieżki", Description = "Ćwiczenia z grafiki wektorowej: pióro Béziera i łączenie kształtów",
                            Url = "https://github.com/KulawiakCKZiU/Curves/releases/latest", Letters = "Ś", Gradient = "PinkGradient",
-                           InstalledMatch = "Ścieżki",
+                           InstalledMatch = "Ścieżki", BuiltInIcon = "sciezki.ico",
                            InstallManifest = "https://github.com/KulawiakCKZiU/Curves/releases/latest/download/latest.yml" },
         };
 
@@ -114,7 +122,7 @@ namespace StraznikPracowni
                                InstalledMatch = "LibreOffice" },
                 new Download { Name = "Google Workspace", Description = "for Education – Dokumenty, Prezentacje, Arkusze w przeglądarce",
                                Url = "https://edu.google.com/workspace-for-education/editions/education-fundamentals/", Letters = "G", Gradient = "CyanGradient",
-                               ButtonLabel = "Otwórz stronę" },
+                               ButtonLabel = "Otwórz stronę", WebLink = true },
             }),
             ("Programowanie", null, new[]
             {
@@ -157,7 +165,6 @@ namespace StraznikPracowni
                            Url = "https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html", Letters = "Pu", Gradient = "PrimaryGradient", InstalledMatch = "PuTTY" },
         };
 
-        /// <summary>Ten sam kafelek w Grafice i w Informatyce – osobne obiekty, bo każdy ma własną etykietę stanu.</summary>
         private static Download SublimeText() =>
             new Download { Name = "Sublime Text", Description = "Edytor kodu (HTML, CSS) – wersja 3 lub nowsza 4",
                            Letters = "St", Gradient = "OrangeGradient", InstalledMatch = "Sublime Text",
@@ -278,12 +285,12 @@ namespace StraznikPracowni
             if (state == "busy") return;
             if (state == "none")
             {
-                _farmButtons.Children.Add(ToolButton("Zainstaluj", "", "PrimaryButton", InstallRenderFarm));
+                _farmButtons.Children.Add(ToolButton("Zainstaluj", "", "GhostButton", InstallRenderFarm));
                 return;
             }
             _farmButtons.Children.Add(running
-                ? ToolButton("Otwórz panel", "", "PrimaryButton", StartRenderFarm)
-                : ToolButton("Włącz", "", "PrimaryButton", StartRenderFarm));
+                ? ToolButton("Otwórz panel", "", "GhostButton", StartRenderFarm)
+                : ToolButton("Włącz", "", "GhostButton", StartRenderFarm));
             var remove = ToolButton("Odinstaluj", "", "GhostButton", UninstallRenderFarm);
             remove.Margin = new Thickness(8, 0, 0, 0);
             _farmButtons.Children.Add(remove);
@@ -436,11 +443,11 @@ namespace StraznikPracowni
 
             _veyonHostsButtons.Children.Clear();
             if (!installed)
-                _veyonHostsButtons.Children.Add(ToolButton("Zainstaluj", "", "PrimaryButton", VeyonHostsService.Install));
+                _veyonHostsButtons.Children.Add(ToolButton("Zainstaluj", "", "GhostButton", VeyonHostsService.Install));
             else
             {
                 _veyonHostsButtons.Children.Add(update
-                    ? ToolButton("Aktualizuj", "", "PrimaryButton", VeyonHostsService.Install)
+                    ? ToolButton("Aktualizuj", "", "GhostButton", VeyonHostsService.Install)
                     : ToolButton("Otwórz", "", "GhostButton", VeyonHostsService.Open));
                 var remove = ToolButton("Odinstaluj", "", "GhostButton", VeyonHostsService.Uninstall);
                 remove.Margin = new Thickness(8, 0, 0, 0);
@@ -511,7 +518,7 @@ namespace StraznikPracowni
                 foreach (var d in items)
                 {
                     var icon = LoadIcon(d, matches[d]);
-                    if (icon != null) Dispatcher.BeginInvoke(new Action(() => SetIcon(d, icon)));
+                    if (icon != null) Dispatcher.BeginInvoke(new Action(() => SetIcon(d, icon, d.IconIsTile ? Brushes.Transparent : null, d.IconIsTile ? 1.0 : 0.68)));
                 }
 
                 // Narzędzia pracowni: farma – ikona jej aplikacji (zainstalowanej albo wbudowanej w Strażnika),
@@ -547,7 +554,7 @@ namespace StraznikPracowni
                 foreach (var d in items)
                 {
                     var icon = LoadIcon(d, null);
-                    if (icon != null) Dispatcher.BeginInvoke(new Action(() => SetIcon(d, icon)));
+                    if (icon != null) Dispatcher.BeginInvoke(new Action(() => SetIcon(d, icon, d.IconIsTile ? Brushes.Transparent : null, d.IconIsTile ? 1.0 : 0.68)));
                 }
             });
 
@@ -604,13 +611,15 @@ namespace StraznikPracowni
                 if (match.IconPath != null) sources.Add(match.IconPath);
             }
             if (url != null && !sources.Contains(url)) sources.Add(url);
+            if (d.BuiltInIcon != null) sources.Add("res:" + d.BuiltInIcon);
 
             foreach (var source in sources)
             {
                 lock (IconCache)
                     if (IconCache.TryGetValue(source, out var cached)) { if (cached != null) return cached; continue; }
 
-                ImageSource icon = source.StartsWith("https://") ? DownloadIcon(source) : ShellIcons.Load(source, 96);
+                ImageSource icon = source.StartsWith("https://") ? DownloadIcon(source)
+                    : source.StartsWith("res:") ? EmbeddedIcon(source.Substring(4)) : ShellIcons.Load(source, 96);
                 lock (IconCache) IconCache[source] = icon;
                 if (icon != null) return icon;
             }
@@ -743,7 +752,10 @@ namespace StraznikPracowni
             return d.StatusPill;
         }
 
-        private Button MakeButton(string label, string url, string style = "GhostButton")
+        /// <summary>Strzałka w dół – pobieranie; okno ze strzałką – otwarcie strony do pracy w przeglądarce.</summary>
+        private const string DownloadGlyph = "\uE896", OpenSiteGlyph = "\uE8A7";
+
+        private Button MakeButton(string label, string url, string style = "GhostButton", string glyph = DownloadGlyph)
         {
             var button = new Button
             {
@@ -756,7 +768,7 @@ namespace StraznikPracowni
                     Orientation = Orientation.Horizontal,
                     Children =
                     {
-                        new TextBlock { Text = "\uE896", Style = (Style)FindResource("Icon") },
+                        new TextBlock { Text = glyph, Style = (Style)FindResource("Icon") },
                         new TextBlock { Text = label, Margin = new Thickness(10, 0, 0, 0) },
                     },
                 },
@@ -780,10 +792,12 @@ namespace StraznikPracowni
             text.Children.Add(new TextBlock { Text = d.Name, FontSize = 24, FontWeight = FontWeights.Bold });
             text.Children.Add(new TextBlock { Text = d.Description, TextWrapping = TextWrapping.Wrap, Opacity = 0.9, Margin = new Thickness(0, 4, 0, 0) });
             text.Children.Add(MakeStatus(d, new Thickness(0, 10, 0, 0)));
-            d.StatusPill.Background = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF));
-            d.StatusText.Foreground = Brushes.White;
+            // Zielona jak na zwykłych kafelkach, ale na ciemniejszym tle – na fioletowym gradiencie jasna zieleń by się zlewała.
+            d.StatusPill.Background = new SolidColorBrush(Color.FromArgb(0x8C, 0x06, 0x2E, 0x24));
+            d.StatusPill.BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 0x2E, 0xE6, 0xA6));
+            d.StatusPill.BorderThickness = new Thickness(1);
 
-            var button = MakeButton(d.ButtonLabel, d.Url);
+            var button = MakeButton(d.ButtonLabel, d.Url, glyph: d.WebLink ? OpenSiteGlyph : DownloadGlyph);
             button.Background = Brushes.White;
             button.Foreground = new SolidColorBrush(Color.FromRgb(0x4B, 0x2B, 0xFF));
             button.Height = 46;
@@ -822,9 +836,9 @@ namespace StraznikPracowni
             {
                 Style = (Style)FindResource("IconGhostButton"),
                 Width = 40, Height = 40,
-                Content = "\uE896",
+                Content = d.WebLink ? OpenSiteGlyph : DownloadGlyph,
                 Tag = d.Url,
-                ToolTip = "Pobierz " + d.Name,
+                ToolTip = (d.WebLink ? "Otwórz stronę: " : "Pobierz ") + d.Name,
                 VerticalAlignment = VerticalAlignment.Center,
             };
             button.Click += Download_Click;
@@ -860,7 +874,7 @@ namespace StraznikPracowni
             var buttons = new UniformGrid { Rows = 1, Columns = variants.Length, Margin = new Thickness(0, 14, 0, 0), VerticalAlignment = VerticalAlignment.Bottom };
             for (int i = 0; i < variants.Length; i++)
             {
-                var b = MakeButton(variants[i].Item1, variants[i].Item2);
+                var b = MakeButton(variants[i].Item1, variants[i].Item2, glyph: d.WebLink ? OpenSiteGlyph : DownloadGlyph);
                 if (variants.Length > 1) b.Padding = new Thickness(6, 0, 6, 0); // dwa przyciski obok siebie – mniej marginesu
                 if (i > 0) b.Margin = new Thickness(8, 0, 0, 0);
                 buttons.Children.Add(b);

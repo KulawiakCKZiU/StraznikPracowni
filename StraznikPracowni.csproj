@@ -43,6 +43,10 @@
     <EmbeddedResource Include="Narzedzia\VeyonHosts.ps1" LogicalName="VeyonHosts.ps1" />
     <!-- Ikona farmy renderującej (z jej projektu: launcher\farma.ico) – gdy farmy jeszcze nie ma na komputerze. -->
     <EmbeddedResource Include="Narzedzia\farma.ico" LogicalName="farma.ico" />
+    <!-- Ikona „Ścieżek” (z zainstalowanego Ścieżki.exe) – kafelek w Pobieraniu, gdy programu nie ma na tym komputerze. -->
+    <EmbeddedResource Include="Narzedzia\sciezki.ico" LogicalName="sciezki.ico" />
+    <!-- Ikona Adobe Podcast (z adobe-podcast-favicon.svg strony podcast.adobe.com, 256 px) – strona ma tylko SVG, którego WPF nie wczyta. -->
+    <EmbeddedResource Include="Narzedzia\podcast.png" LogicalName="podcast.png" />
     <!-- Dostawca poświadczeń (C++, kompilacja: CredentialProvider\build.cmd) – agent rejestruje go na komputerze ucznia -->
     <EmbeddedResource Include="CredentialProvider\StraznikCP.dll" LogicalName="StraznikCP.dll" />
     <!-- Podgląd ekranu na żywo (C++, kompilacja: PodgladEkranu\build.cmd) – przechwytywanie u ucznia i okno podglądu u nauczyciela -->

@@ -57,6 +57,19 @@
             <Setter Property="Margin" Value="0,0,6,6" />
         </Style>
 
+        <!-- Etykieta blokad: neutralne ciemne tło, kolor mają same ikony (Station.*LockBrush). -->
+        <Style x:Key="LocksPill" TargetType="Border" BasedOn="{StaticResource TilePill}">
+            <Setter Property="Background" Value="#33000000" />
+            <Setter Property="BorderBrush" Value="#1FFFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="9,4" />
+        </Style>
+        <Style x:Key="LockIcon" TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,0,9,0" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+
         <!-- Menu kafelka (wspólne dla wszystkich widoków) -->
         <ContextMenu x:Key="StationMenu" x:Shared="False">
             <MenuItem Header="Zaufaj ponownie (nowy klucz agenta)" Tag="{Binding}" Click="TrustAgain_Click"
@@ -159,11 +172,14 @@
 
                     <!-- Blokady -->
                     <WrapPanel Margin="0,12,0,0" Visibility="{Binding OnlineVisibility}">
-                        <Border Style="{StaticResource TilePill}" Background="{Binding WebBg}">
-                            <TextBlock Text="{Binding WebText}" Foreground="{Binding WebFg}" FontSize="12" FontWeight="SemiBold" />
-                        </Border>
-                        <Border Style="{StaticResource TilePill}" Background="{Binding WallBg}">
-                            <TextBlock Text="{Binding WallText}" Foreground="{Binding WallFg}" FontSize="12" FontWeight="SemiBold" />
+                        <Border Style="{StaticResource LocksPill}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE7F4;" Style="{StaticResource LockIcon}" Foreground="{Binding DisplayLockBrush}" ToolTip="{Binding DisplayLockTip}" />
+                                <TextBlock Text="&#xE793;" Style="{StaticResource LockIcon}" Foreground="{Binding ThemeLockBrush}" ToolTip="{Binding ThemeLockTip}" />
+                                <TextBlock Text="&#xE8A9;" Style="{StaticResource LockIcon}" Foreground="{Binding TaskbarLockBrush}" ToolTip="{Binding TaskbarLockTip}" />
+                                <TextBlock Text="&#xE8B9;" Style="{StaticResource LockIcon}" Foreground="{Binding WallLockBrush}" ToolTip="{Binding WallLockTip}" />
+                                <TextBlock Text="&#xE774;" Style="{StaticResource LockIcon}" Foreground="{Binding WebLockBrush}" ToolTip="{Binding WebLockTip}" Margin="0" />
+                            </StackPanel>
                         </Border>
                         <Border Style="{StaticResource TilePill}" Background="#38FF1F7A" Visibility="{Binding ScreenLockedVisibility}">
                             <TextBlock Text="Ekran: zablokowany" Foreground="#FF7AAE" FontSize="12" FontWeight="SemiBold" />
@@ -253,11 +269,14 @@
                             <TextBlock Text="&#xE823;" Style="{StaticResource Icon}" Foreground="{StaticResource OrangeBrush}" FontSize="12" />
                         </Border>
                         <StackPanel Orientation="Horizontal" Visibility="{Binding OnlineVisibility}">
-                            <Border Style="{StaticResource TilePill}" Background="{Binding WebBg}" Margin="0,0,6,0">
-                                <TextBlock Text="{Binding WebText}" Foreground="{Binding WebFg}" FontSize="11.5" FontWeight="SemiBold" />
-                            </Border>
-                            <Border Style="{StaticResource TilePill}" Background="{Binding WallBg}" Margin="0">
-                                <TextBlock Text="{Binding WallText}" Foreground="{Binding WallFg}" FontSize="11.5" FontWeight="SemiBold" />
+                            <Border Style="{StaticResource LocksPill}" Margin="0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE7F4;" Style="{StaticResource LockIcon}" Foreground="{Binding DisplayLockBrush}" ToolTip="{Binding DisplayLockTip}" />
+                                    <TextBlock Text="&#xE793;" Style="{StaticResource LockIcon}" Foreground="{Binding ThemeLockBrush}" ToolTip="{Binding ThemeLockTip}" />
+                                    <TextBlock Text="&#xE8A9;" Style="{StaticResource LockIcon}" Foreground="{Binding TaskbarLockBrush}" ToolTip="{Binding TaskbarLockTip}" />
+                                    <TextBlock Text="&#xE8B9;" Style="{StaticResource LockIcon}" Foreground="{Binding WallLockBrush}" ToolTip="{Binding WallLockTip}" />
+                                    <TextBlock Text="&#xE774;" Style="{StaticResource LockIcon}" Foreground="{Binding WebLockBrush}" ToolTip="{Binding WebLockTip}" Margin="0" />
+                                </StackPanel>
                             </Border>
                             <Border Style="{StaticResource TilePill}" Background="#38FF1F7A" Margin="6,0,0,0"
                                     Visibility="{Binding ScreenLockedVisibility}" ToolTip="Ekran zablokowany">

@@ -12,8 +12,8 @@
 
         <!-- ============ Menu boczne ============ -->
         <Border Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
-            <!-- Menu zaczyna się na wysokości treści zakładek (pod paskiem tytułu). -->
-            <DockPanel Margin="20,64,20,14">
+            <!-- Nagłówek „Cała pracownia” w pasku tytułu, pierwsza pozycja na wysokości treści zakładek. -->
+            <DockPanel Margin="20,22,20,14">
                 <!-- Autor (sam dół menu) -->
                 <TextBlock x:Name="AuthorText" DockPanel.Dock="Bottom" Text="Autor: Rafał Kulawiak" Style="{StaticResource Caption}"
                            FontSize="12" HorizontalAlignment="Center" Margin="0,10,0,0" />
@@ -46,10 +46,34 @@
                                 Background="{StaticResource PinkGradient}" />
                     </Border>
                     <StackPanel x:Name="NavItems">
-                    <RadioButton x:Name="NavDashboard" Style="{StaticResource NavItem}" Tag="&#xE80F;" Content="Pulpit"
-                                 GroupName="Nav" IsChecked="True" Checked="Nav_Checked" />
+                    <!-- Oddzielenie: poniżej – cała pracownia (wszystkie stanowiska). -->
+                    <Grid Margin="12,0,12,6" IsHitTestVisible="False">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Height="1" Background="{StaticResource BorderBrush}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="CAŁA PRACOWNIA" Margin="10,0" FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextMutedBrush}" Opacity="0.8" />
+                        <Border Grid.Column="2" Height="1" Background="{StaticResource BorderBrush}" VerticalAlignment="Center" />
+                    </Grid>
                     <RadioButton x:Name="NavLab" Style="{StaticResource NavItem}" Tag="&#xE7F8;" Content="Pracownia"
                                  GroupName="Nav" Checked="Nav_Checked" />
+                    <!-- Oddzielenie: powyżej – cała pracownia, poniżej – ustawienia tego komputera. -->
+                    <Grid Margin="12,12,12,6" IsHitTestVisible="False">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Height="1" Background="{StaticResource BorderBrush}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="TEN KOMPUTER" Margin="10,0" FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextMutedBrush}" Opacity="0.8" />
+                        <Border Grid.Column="2" Height="1" Background="{StaticResource BorderBrush}" VerticalAlignment="Center" />
+                    </Grid>
+                    <RadioButton x:Name="NavDashboard" Style="{StaticResource NavItem}" Tag="&#xE80F;" Content="Pulpit"
+                                 GroupName="Nav" IsChecked="True" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavWeb" Style="{StaticResource NavItem}" Tag="&#xE774;" Content="WWW"
                                  GroupName="Nav" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavPersonalization" Style="{StaticResource NavItem}" Tag="&#xE790;" Content="Personalizacja"
