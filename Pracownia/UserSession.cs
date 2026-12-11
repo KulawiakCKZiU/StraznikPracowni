@@ -73,8 +73,13 @@ namespace StraznikPracowni
         }
 
         /// <summary>Uruchamia polecenie na koncie zalogowanym przy monitorze (domyślnie bez okna). false = nikt nie jest zalogowany.</summary>
-        public static bool RunAsActiveUser(string commandLine, int waitMs, bool visible = false)
+        public static bool RunAsActiveUser(string commandLine, int waitMs, bool visible = false) =>
+            RunAsActiveUser(commandLine, waitMs, out _, visible);
+
+        /// <summary>Jak wyżej; <paramref name="exitCode"/> = kod wyjścia, gdy proces skończył się w czasie <paramref name="waitMs"/>, inaczej null.</summary>
+        public static bool RunAsActiveUser(string commandLine, int waitMs, out int? exitCode, bool visible = false)
         {
+            exitCode = null;
             uint session = WTSGetActiveConsoleSessionId();
             if (session == 0xFFFFFFFF) return false;
             if (!WTSQueryUserToken(session, out IntPtr token))
@@ -100,7 +105,8 @@ namespace StraznikPracowni
                         CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT, env, null, ref si, out PROCESS_INFORMATION pi))
                     throw new Win32Exception(Marshal.GetLastWin32Error());
 
-                WaitForSingleObject(pi.hProcess, (uint)waitMs);
+                if (WaitForSingleObject(pi.hProcess, (uint)waitMs) == 0 && GetExitCodeProcess(pi.hProcess, out uint code))
+                    exitCode = unchecked((int)code);
                 CloseHandle(pi.hThread);
                 CloseHandle(pi.hProcess);
                 return true;
@@ -111,6 +117,9 @@ namespace StraznikPracowni
                 CloseHandle(token);
             }
         }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
 
         private const uint CREATE_NO_WINDOW = 0x08000000;
         private const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;

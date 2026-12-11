@@ -116,6 +116,25 @@ namespace StraznikPracowni
                     return Ok(null);
                 }
 
+                case "programs.install":
+                {
+                    // Instalator „dla użytkownika” (np. electron-builder): najnowsza wersja z opisu wydania (latest.yml),
+                    // sprawdzona sumą SHA-512, uruchamiana po cichu na koncie zalogowanego ucznia.
+                    string manifest = request.Str("manifest"), name = request.Str("name") ?? "program";
+                    if (string.IsNullOrEmpty(manifest) || !manifest.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                        return Fail("Brak adresu instalatora.");
+                    if (UserSession.ActiveUserSid() == null)
+                        return Fail("Nikt nie jest zalogowany – program instaluje się na koncie ucznia. Zaloguj ucznia i spróbuj ponownie.");
+                    lock (InstallSync)
+                    {
+                        AgentLog.Write($"{remote}: instalacja {name} ({manifest})");
+                        var result = Installers.InstallPerUser(manifest, name, out string error);
+                        if (result == null) { AgentLog.Write($"Instalacja {name}: {error}"); return Fail(error); }
+                        AgentLog.Write($"Instalacja {name}: zainstalowano wersję {result}");
+                        return Ok(new Dictionary<string, object> { ["version"] = result });
+                    }
+                }
+
                 // ---------- Czyszczenie ----------
 
                 case "cleanup.run":
@@ -181,6 +200,8 @@ namespace StraznikPracowni
             thread.Join(60000);
             return result;
         }
+
+        private static readonly object InstallSync = new object();
 
         private static Dictionary<string, object> Ok(object data) =>
             new Dictionary<string, object> { ["ok"] = true, ["data"] = data };

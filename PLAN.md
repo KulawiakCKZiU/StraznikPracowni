@@ -170,5 +170,9 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    nieruchomym ekranie przez GDI); agenci < 2.14.2 – jak dotąd screen.snap co 4 s. Prezentacja: przygotowanie okna
    i dekodera w osobnym wątku, klatki w tym czasie wyrzucane, start od klatki kluczowej (bez zapchania kolejki agenta).
    ✅ 3.0.0: nowa wersja główna – podsumowanie zmian 2.12–2.14.2 (zdalne zarządzanie, podglądy na kafelkach, płynna prezentacja).
+   ✅ 3.1.0: Pobieranie → Grafika → Pozostałe programy: „Ścieżki” (github.com/KulawiakCKZiU/Curves). Zdalnie „Zainstaluj”:
+   agent (programs.install) czyta latest.yml z najnowszego wydania, pobiera instalator do %ProgramData%\StraznikPracowni\Instalatory
+   (zapis tylko SYSTEM/administratorzy), sprawdza SHA-512 i uruchamia „/S” na koncie zalogowanego ucznia (instalator per-user).
+   Agent widzi też programy zainstalowane „dla użytkownika” (HKU\<SID ucznia>) – „Zainstalowany na X z Y”.
 5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali (wrócimy później); test zdalnych zakładek z 2.13.0 na stanowiskach.
    ❌ Tryby sali (Lekcja/Sprawdzian/Wolne) i harmonogram – rezygnacja (decyzja 10.12.2026).

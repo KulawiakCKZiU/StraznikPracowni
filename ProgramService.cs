@@ -105,6 +105,14 @@ namespace StraznikPracowni
                 ReadUninstall(hklm, UninstallKey32, false, programs);
             }
             ReadUninstall(Registry.CurrentUser, UninstallKey, true, programs);
+            // Agent działa jako SYSTEM – programy zainstalowane „dla użytkownika” są w gałęzi zalogowanego ucznia.
+            if (System.Security.Principal.WindowsIdentity.GetCurrent().IsSystem)
+            {
+                string sid = UserSession.ActiveUserSid();
+                if (sid != null)
+                    using (var user = Registry.Users.OpenSubKey(sid))
+                        if (user != null) ReadUninstall(user, UninstallKey, true, programs);
+            }
 
             // Ten sam program bywa zapisany dwa razy (np. 32- i 64-bitowo) – zostawiamy jeden wpis.
             programs = programs

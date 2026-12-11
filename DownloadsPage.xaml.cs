@@ -26,6 +26,11 @@ namespace StraznikPracowni
             public string InstalledMatch;          // nazwy do wykrycia instalacji, rozdzielone „|” (całe słowa); null = nie sprawdzamy
             public string ButtonLabel = "Pobierz"; // np. „Otwórz stronę” dla usług w przeglądarce
             public (string Label, string Url)[] Variants;
+            /// <summary>
+            /// Opis wydania (latest.yml, electron-builder) – na komputerach uczniów zamiast „Pobierz” jest „Zainstaluj”:
+            /// agent pobiera najnowszą wersję i instaluje ją po cichu na koncie zalogowanego ucznia.
+            /// </summary>
+            public string InstallManifest;
             public bool Compact;  // mały kafelek (programy Adobe)
             public Border StatusPill;
             public TextBlock StatusText;
@@ -89,6 +94,10 @@ namespace StraznikPracowni
             new Download { Name = "Audacity", Description = "Nagrywanie i edycja dźwięku (bezpłatny)",
                            Url = "https://www.audacityteam.org/download/", Letters = "A", Gradient = "PrimaryGradient", InstalledMatch = "Audacity" },
             SublimeText(),
+            new Download { Name = "Ścieżki", Description = "Ćwiczenia z grafiki wektorowej: pióro Béziera i łączenie kształtów",
+                           Url = "https://github.com/KulawiakCKZiU/Curves/releases/latest", Letters = "Ś", Gradient = "PinkGradient",
+                           InstalledMatch = "Ścieżki",
+                           InstallManifest = "https://github.com/KulawiakCKZiU/Curves/releases/latest/download/latest.yml" },
         };
 
         // ---------- Informatyka (sekcje w podanej kolejności) ----------
@@ -847,6 +856,7 @@ namespace StraznikPracowni
             body.Children.Add(MakeStatus(d, new Thickness(0, 10, 0, 0)));
 
             var variants = d.Variants ?? new[] { (d.ButtonLabel, d.Url) };
+            if (_remote != null && d.InstallManifest != null) variants = new[] { ("Zainstaluj", InstallPrefix + d.InstallManifest) };
             var buttons = new UniformGrid { Rows = 1, Columns = variants.Length, Margin = new Thickness(0, 14, 0, 0), VerticalAlignment = VerticalAlignment.Bottom };
             for (int i = 0; i < variants.Length; i++)
             {
@@ -870,9 +880,16 @@ namespace StraznikPracowni
         /// Otwiera stronę w domyślnej przeglądarce. Przez Eksplorator, a nie bezpośrednio – program działa jako
         /// administrator, a przeglądarka (i pobrane pliki) powinna działać ze zwykłymi uprawnieniami.
         /// </summary>
+        private const string InstallPrefix = "install:";
+
         private async void Download_Click(object sender, RoutedEventArgs e)
         {
             string url = (string)((Button)sender).Tag;
+            if (_remote != null && url.StartsWith(InstallPrefix))
+            {
+                await InstallRemoteAsync((Button)sender, url.Substring(InstallPrefix.Length));
+                return;
+            }
             if (_remote != null)
             {
                 var online = _remote.Stations.Where(s => s.IsOnline).ToList();
@@ -894,6 +911,47 @@ namespace StraznikPracowni
             {
                 MessageDialog.Error(Window.GetWindow(this), "Nie udało się otworzyć przeglądarki:\n" + ex.Message + "\n\nAdres: " + url);
             }
+        }
+
+        /// <summary>Instalacja na włączonych komputerach (agent pobiera najnowszą wersję i instaluje ją uczniowi).</summary>
+        private async Task InstallRemoteAsync(Button button, string manifest)
+        {
+            var d = All.First(x => x.InstallManifest == manifest);
+            var online = _remote.Stations.Where(s => s.IsOnline).ToList();
+            if (online.Count == 0)
+            {
+                MessageDialog.Warning(Window.GetWindow(this), "Żaden z komputerów nie jest teraz włączony.");
+                return;
+            }
+            var noUser = online.Where(s => string.IsNullOrEmpty(s.User)).ToList();
+            string where = online.Count == 1 ? "komputerze " + online[0].Name
+                : $"{online.Count} {UiHelpers.Plural(online.Count, "komputerze", "komputerach", "komputerach")}";
+            if (!MessageDialog.Confirm(Window.GetWindow(this), "Zainstalować " + d.Name + "?",
+                    $"Na {where} agent pobierze najnowszą wersję programu „{d.Name}” i zainstaluje ją bez pytań " +
+                    "na koncie zalogowanego ucznia (skrót na pulpicie i w menu Start).\n\n" +
+                    "Program instaluje się dla jednego konta – jeśli uczniowie logują się na różne konta, zainstaluj go na każdym." +
+                    (noUser.Count > 0 ? "\n\nNikt nie jest zalogowany na: " + string.Join(", ", noUser.Select(s => s.Name)) + " – te komputery zostaną pominięte." : ""),
+                    "Zainstaluj")) return;
+
+            var targets = online.Except(noUser).ToList();
+            if (targets.Count == 0) return;
+            var content = button.Content;
+            button.IsEnabled = false;
+            button.Content = $"Instaluję na {targets.Count}…";
+            try
+            {
+                var results = await _remote.SendAllAsync(new Dictionary<string, object>
+                    { ["op"] = "programs.install", ["manifest"] = manifest, ["name"] = d.Name }, targets, timeoutMs: 15 * 60 * 1000);
+                int ok = results.Count(r => RemoteScope.Succeeded(r.Reply));
+                MessageDialog.Show(Window.GetWindow(this), ok == results.Count ? DialogKind.Info : DialogKind.Warning, "Instalacja: " + d.Name,
+                    RemoteScope.Summary(results, "Zainstalowano"));
+            }
+            finally
+            {
+                button.Content = content;
+                button.IsEnabled = true;
+            }
+            RefreshRemote(); // „Zainstalowany na X z Y”
         }
 
         private void Tab_Changed(object sender, RoutedEventArgs e)
