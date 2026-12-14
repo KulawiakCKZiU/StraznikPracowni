@@ -63,6 +63,7 @@ namespace StraznikPracowni
         {
             // Link do instalatora działa tylko przy otwartym programie – sprzątamy regułę zapory.
             if (AgentDownloadServer.IsRunning) AgentDownloadServer.Stop();
+            PilotPage.Shutdown();
             base.OnExit(e);
         }
 

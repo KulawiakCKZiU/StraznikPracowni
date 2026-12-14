@@ -174,5 +174,9 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    agent (programs.install) czyta latest.yml z najnowszego wydania, pobiera instalator do %ProgramData%\StraznikPracowni\Instalatory
    (zapis tylko SYSTEM/administratorzy), sprawdza SHA-512 i uruchamia „/S” na koncie zalogowanego ucznia (instalator per-user).
    Agent widzi też programy zainstalowane „dla użytkownika” (HKU\<SID ucznia>) – „Zainstalowany na X z Y”.
+   ✅ 3.2.0: Pilot w telefonie (menu „Ten komputer”): hotspot Windows „Straznik-Pilot” (hasło losowe, DPAPI),
+   strona http://192.168.137.x:47814/?k=klucz – podgląd ekranu, Wstecz/Dalej (←/→ w oknie na wierzchu),
+   „Zamroź widok” (nieruchomy zrzut na wierzchu monitora z prezentacją; telefon widzi okno spod spodu).
+   Kody QR bez bibliotek (Pilot/QrCode.cs). Strona odpowiada tylko w sieci hotspotu.
 5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali (wrócimy później); test zdalnych zakładek z 2.13.0 na stanowiskach.
    ❌ Tryby sali (Lekcja/Sprawdzian/Wolne) i harmonogram – rezygnacja (decyzja 10.12.2026).

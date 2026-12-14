@@ -13,6 +13,7 @@ namespace StraznikPracowni
         // Zakładki tworzone raz – przełączanie zachowuje ich stan (np. wpisane wyjątki stron).
         private DashboardPage _dashboard;
         private LabPage _lab;
+        private PilotPage _pilot;
         private WebPage _web;
         private PersonalizationPage _personalization;
         private AccountsPage _accounts;
@@ -73,6 +74,7 @@ namespace StraznikPracowni
                 page = _dashboard;
             }
             else if (item == NavLab) page = _lab = _lab ?? new LabPage();
+            else if (item == NavPilot) page = _pilot = _pilot ?? new PilotPage();
             else if (item == NavWeb) page = _web = _web ?? new WebPage();
             else if (item == NavPersonalization) page = _personalization = _personalization ?? new PersonalizationPage();
             else if (item == NavAccounts) page = _accounts = _accounts ?? new AccountsPage();
