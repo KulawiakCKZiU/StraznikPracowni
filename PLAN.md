@@ -178,5 +178,8 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    strona http://192.168.137.x:47814/?k=klucz – podgląd ekranu, Wstecz/Dalej (←/→ w oknie na wierzchu),
    „Zamroź widok” (nieruchomy zrzut na wierzchu monitora z prezentacją; telefon widzi okno spod spodu).
    Kody QR bez bibliotek (Pilot/QrCode.cs). Strona odpowiada tylko w sieci hotspotu.
+   ✅ 3.2.1: Poprawka migania ekranu nauczyciela u uczniów: zegar co 1 s wynosił czarne okno blokady nad obraz
+   i dopiero potem obraz z powrotem (czasem widać było czarną klatkę). Teraz blokada leży zawsze tuż pod obrazem,
+   a kolejność okien zmienia się tylko, gdy coś widocznego naprawdę je zasłoniło.
 5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali (wrócimy później); test zdalnych zakładek z 2.13.0 na stanowiskach.
    ❌ Tryby sali (Lekcja/Sprawdzian/Wolne) i harmonogram – rezygnacja (decyzja 10.12.2026).

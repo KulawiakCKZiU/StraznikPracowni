@@ -59,6 +59,8 @@
 #pragma comment(lib, "d2d1.lib")
 #pragma comment(lib, "dwrite.lib")
 #include <wincodec.h>
+#include <dwmapi.h>
+#pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "windowscodecs.lib")
 // Przechwytywanie jednego okna (Windows.Graphics.Capture, Windows 10 1903+)
 #define _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS // C++/WinRT z SDK 19041
@@ -2364,6 +2366,22 @@ static RECT PrimaryRect()
     return mi.rcMonitor;
 }
 
+// Czy nad oknem leży jakieś widoczne okno, które je zasłania (choćby częściowo)?
+static bool IsCovered(HWND w)
+{
+    RECT r; if (!GetWindowRect(w, &r)) return false;
+    for (HWND p = GetWindow(w, GW_HWNDPREV); p; p = GetWindow(p, GW_HWNDPREV))
+    {
+        if (!IsWindowVisible(p) || IsIconic(p)) continue;
+        BOOL cloaked = FALSE;
+        DwmGetWindowAttribute(p, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+        if (cloaked) continue;
+        RECT o, x;
+        if (GetWindowRect(p, &o) && IntersectRect(&x, &o, &r)) return true;
+    }
+    return false;
+}
+
 static LRESULT CALLBACK LockProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 {
     switch (msg)
@@ -2405,10 +2423,21 @@ static LRESULT CALLBACK LockProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     case WM_SETCURSOR: SetCursor(nullptr); return TRUE;
     case WM_CLOSE: return 0; // uczeń nie zamknie blokady
     case WM_TIMER:
-        // Coś „zawsze na wierzchu” mogło nas przykryć – wracamy na wierzch.
-        if (IsWindowVisible(h)) SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        if (g_dispMode == 2 && IsWindowVisible(g_v.wnd)) SetWindowPos(g_v.wnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    {
+        // Coś „zawsze na wierzchu” mogło nas przykryć – wracamy na wierzch. Tylko gdy kolejność naprawdę się zmieniła:
+        // każde przestawienie okien to dodatkowe składanie ekranu, a dawniej czarne okno blokady na chwilę
+        // wskakiwało nad obraz nauczyciela (u ucznia: czarne mignięcie co jakiś czas).
+        if (!IsWindowVisible(h)) return 0;
+        const UINT f = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOREDRAW;
+        HWND v = g_v.wnd;
+        if (g_dispMode == 2 && IsWindowVisible(v))
+        {
+            if (IsCovered(v)) SetWindowPos(v, HWND_TOPMOST, 0, 0, 0, 0, f);
+            if (GetWindow(v, GW_HWNDNEXT) != h) SetWindowPos(h, v, 0, 0, 0, 0, f); // blokada tuż pod obrazem
+        }
+        else if (IsCovered(h)) SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, f);
         return 0;
+    }
     }
     return DefWindowProcW(h, msg, wp, lp);
 }
@@ -2434,6 +2463,7 @@ static void ApplyDisplay()
         SetWindowLongW(v, GWL_STYLE, WS_POPUP);
         SetWindowLongW(v, GWL_EXSTYLE, WS_EX_TOOLWINDOW | WS_EX_TOPMOST);
         SetWindowPos(v, HWND_TOPMOST, p.left, p.top, p.right - p.left, p.bottom - p.top, SWP_SHOWWINDOW | SWP_FRAMECHANGED);
+        SetWindowPos(g_lockWnd, v, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); // blokada pod obrazem
     }
     else if (mode == 3)
     {
