@@ -244,7 +244,7 @@ do `InformationalVersion` i służy do automatycznej aktualizacji agentów.
 |---|---|
 | `README.md`, `LICENSE` | opis projektu i licencja MIT |
 | `Gotowy/` | gotowy do użycia `StraznikPracowni.exe` |
-| `docs/` | ta dokumentacja, zrzuty ekranu i `PLAN.md` – historia rozwoju i decyzje projektowe wersja po wersji |
+| `docs/` | ta dokumentacja, zrzuty ekranu i `PLAN.md` – założenia projektu: podział ról, warunki, architektura, bezpieczeństwo |
 | `src/` | projekt (`StraznikPracowni.csproj`, `app.manifest`), punkt wejścia (`Program.cs`, `App.xaml`) i okno główne (`MainWindow.xaml`) |
 | `src/Strony/` | zakładki „Ten komputer” (`…Page.xaml`): Pulpit, WWW, Personalizacja, Konta, Programy, Pobieranie, Czyszczenie, Pilot, Pracownia |
 | `src/Okna/` | okna dialogowe (`…Window.xaml`): polecenia dla sali, instalator agenta, menedżer plików, komunikaty |
