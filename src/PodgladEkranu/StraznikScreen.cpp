@@ -61,6 +61,12 @@
 #include <wincodec.h>
 #include <dwmapi.h>
 #pragma comment(lib, "dwmapi.lib")
+#include <mfreadwrite.h>
+#pragma comment(lib, "mfreadwrite.lib")
+#include <shlobj.h>
+#include <KnownFolders.h>
+#include <commctrl.h>
+#pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "windowscodecs.lib")
 // Przechwytywanie jednego okna (Windows.Graphics.Capture, Windows 10 1903+)
 #define _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS // C++/WinRT z SDK 19041
@@ -926,7 +932,9 @@ namespace wd3d = winrt::Windows::Graphics::DirectX::Direct3D11;
 
 struct WindowCapture
 {
-    static const int W = 1920, H = 1080;
+    // Rozmiar obrazu wynikowego. 0 = taki jak pierwsza klatka okna (zrzut i nagranie podglądu), z ograniczeniem
+    // do maxW (większe okno jest zmniejszane z zachowaniem proporcji).
+    int W = 1920, H = 1080, maxW = 1920;
     ID3D11Device* dev = nullptr;
     ID3D11DeviceContext* ctx = nullptr;
     ID3D11VideoDevice* vdev = nullptr;
@@ -948,7 +956,26 @@ struct WindowCapture
     HANDLE frameEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     std::atomic<bool> closed{ false };
 
-    bool Init(HWND hwnd, std::string& error)
+    ~WindowCapture()
+    {
+        try { if (session) session.Close(); if (pool) pool.Close(); } catch (...) {}
+        SafeRelease(srcView); SafeRelease(outView); SafeRelease(vp); SafeRelease(venum); SafeRelease(src);
+        SafeRelease(staging); SafeRelease(out); SafeRelease(vctx); SafeRelease(vdev); SafeRelease(ctx); SafeRelease(dev);
+        CloseHandle(frameEvent);
+    }
+
+    // Tekstury obrazu wynikowego W x H (przy W = 0 – dopiero przy pierwszej klatce).
+    bool CreateOutput()
+    {
+        D3D11_TEXTURE2D_DESC td = {};
+        td.Width = W; td.Height = H; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_RENDER_TARGET;
+        if (FAILED(dev->CreateTexture2D(&td, nullptr, &out))) return false;
+        td.BindFlags = 0; td.Usage = D3D11_USAGE_STAGING; td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        return SUCCEEDED(dev->CreateTexture2D(&td, nullptr, &staging));
+    }
+
+    bool Init(HWND hwnd, std::string& error, bool cursor = true)
     {
         D3D_FEATURE_LEVEL fl;
         if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
@@ -956,13 +983,7 @@ struct WindowCapture
         { error = "D3D11CreateDevice"; return false; }
         if (FAILED(dev->QueryInterface(IID_PPV_ARGS(&vdev))) || FAILED(ctx->QueryInterface(IID_PPV_ARGS(&vctx))))
         { error = "procesor wideo niedostępny"; return false; }
-
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = W; td.Height = H; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-        td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_RENDER_TARGET;
-        if (FAILED(dev->CreateTexture2D(&td, nullptr, &out))) { error = "tekstura obrazu"; return false; }
-        td.BindFlags = 0; td.Usage = D3D11_USAGE_STAGING; td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-        if (FAILED(dev->CreateTexture2D(&td, nullptr, &staging))) { error = "tekstura odczytu"; return false; }
+        if (W > 0 && !CreateOutput()) { error = "tekstura obrazu"; return false; }
 
         try
         {
@@ -983,7 +1004,7 @@ struct WindowCapture
             pool.FrameArrived([this](auto&&, auto&&) { SetEvent(frameEvent); });
             item.Closed([this](auto&&, auto&&) { closed = true; SetEvent(frameEvent); });
             session = pool.CreateCaptureSession(item);
-            session.IsCursorCaptureEnabled(true);
+            session.IsCursorCaptureEnabled(cursor);
             session.StartCapture();
         }
         catch (const winrt::hresult_error& e)
@@ -1052,6 +1073,13 @@ struct WindowCapture
         tex->GetDesc(&d);
         int w = std::min((int)d.Width, (int)size.Width) & ~1, h = std::min((int)d.Height, (int)size.Height) & ~1;
         if (w < 2 || h < 2) { f.Close(); return false; } // okno zminimalizowane
+        if (W == 0)
+        {
+            double k = w > maxW ? (double)maxW / w : 1.0;
+            W = (int)(w * k) & ~1; H = (int)(h * k) & ~1;
+            frame.resize((size_t)W * H * 4);
+            if (!CreateOutput()) { f.Close(); error = "tekstura obrazu"; return false; }
+        }
         if (!Prepare(w, h)) { f.Close(); error = "skalowanie obrazu okna niedostępne"; return false; }
         D3D11_BOX box = { 0, 0, 0, (UINT)w, (UINT)h, 1 };
         ctx->CopySubresourceRegion(src, 0, 0, 0, 0, tex.get(), 0, &box);
@@ -1091,7 +1119,7 @@ static int RunWindowCapture(HWND hwnd)
     WindowCapture cap;
     std::string error;
     if (!cap.Init(hwnd, error)) { SendInfo("Przechwytywanie okna: " + error); return 1; }
-    const int w = WindowCapture::W, h = WindowCapture::H;
+    const int w = cap.W, h = cap.H;
 
     Encoder enc;
     std::string swError;
@@ -1772,6 +1800,387 @@ static bool HandleMouse(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     return true;
 }
 
+// ---------- Zrzut i nagranie okna podglądu (razem z paskiem tytułu – widać, które to stanowisko) ----------
+//
+// Pasek z przyciskami to osobne małe okno nad prawym górnym rogiem obrazu: nie trafia do zrzutu ani nagrania
+// (przechwytywane jest tylko okno podglądu) i nie przekazuje kliknięć uczniowi.
+// Zrzut: PNG w Obrazy\Strażnik Pracowni. Nagranie: MP4 (H.264, 30 kl./s) w Wideo\Strażnik Pracowni.
+
+static HWND g_bar = nullptr, g_barTip = nullptr;
+static std::atomic<bool> g_recording{ false }, g_recStop{ false };
+static std::thread g_recThread;
+static std::atomic<double> g_recStart{ 0 };
+static std::mutex g_statusLock;
+static std::wstring g_status;
+static double g_statusUntil = 0;
+static int g_barHot = -1; // przycisk pod myszą: 0 – zrzut, 1 – nagrywanie
+static const UINT WM_APP_BAR = WM_APP + 5;
+
+static void BarStatus(const std::wstring& text)
+{
+    { std::lock_guard<std::mutex> g(g_statusLock); g_status = text; g_statusUntil = NowMs() + 3500; }
+    if (g_bar) PostMessageW(g_bar, WM_APP_BAR, 0, 0);
+}
+
+// Nowy plik: <Obrazy|Wideo>\Strażnik Pracowni\<stanowisko> <data> <godzina>.<ext>
+static std::wstring OutputPath(REFKNOWNFOLDERID id, const wchar_t* ext)
+{
+    PWSTR p = nullptr;
+    std::wstring dir;
+    if (SUCCEEDED(SHGetKnownFolderPath(id, KF_FLAG_CREATE, nullptr, &p))) dir = p;
+    CoTaskMemFree(p);
+    if (dir.empty()) return dir;
+    dir += L"\\Strażnik Pracowni";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    std::wstring name = g_v.title;
+    for (auto& c : name) if (c < 32 || wcschr(L"\\/:*?\"<>|", c)) c = L'_';
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t stamp[64];
+    swprintf_s(stamp, L" %04u-%02u-%02u %02u-%02u-%02u.", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    return dir + L"\\" + name + stamp + ext;
+}
+
+static bool SavePng(int w, int h, std::vector<BYTE>& pixels, const std::wstring& path)
+{
+    IWICImagingFactory* wic = nullptr;
+    IWICBitmap* bmp = nullptr;
+    IWICStream* stream = nullptr;
+    IWICBitmapEncoder* enc = nullptr;
+    IWICBitmapFrameEncode* frame = nullptr;
+    WICPixelFormatGUID fmt = GUID_WICPixelFormat24bppBGR;
+    bool ok = SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))) &&
+        SUCCEEDED(wic->CreateBitmapFromMemory(w, h, GUID_WICPixelFormat32bppBGRA, w * 4, (UINT)pixels.size(), pixels.data(), &bmp)) &&
+        SUCCEEDED(wic->CreateStream(&stream)) &&
+        SUCCEEDED(stream->InitializeFromFilename(path.c_str(), GENERIC_WRITE)) &&
+        SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &enc)) &&
+        SUCCEEDED(enc->Initialize(stream, WICBitmapEncoderNoCache)) &&
+        SUCCEEDED(enc->CreateNewFrame(&frame, nullptr)) &&
+        SUCCEEDED(frame->Initialize(nullptr)) && SUCCEEDED(frame->SetSize(w, h)) && SUCCEEDED(frame->SetPixelFormat(&fmt)) &&
+        SUCCEEDED(frame->WriteSource(bmp, nullptr)) && SUCCEEDED(frame->Commit()) && SUCCEEDED(enc->Commit());
+    SafeRelease(frame); SafeRelease(enc); SafeRelease(stream); SafeRelease(bmp); SafeRelease(wic);
+    if (!ok) DeleteFileW(path.c_str());
+    return ok;
+}
+
+static void TakeScreenshot()
+{
+    std::thread([]
+    {
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        bool ok = false;
+        {
+            WindowCapture cap;
+            cap.W = 0; cap.maxW = 1 << 14; // rozmiar okna, bez zmniejszania
+            std::string error;
+            std::vector<BYTE> frame;
+            if (cap.Init(g_v.wnd, error, false))
+                for (int i = 0; i < 20 && !ok; i++) // pierwsza klatka przychodzi zwykle po kilkudziesięciu ms
+                {
+                    WaitForSingleObject(cap.frameEvent, 100);
+                    if (!cap.Next(frame, error)) continue;
+                    std::wstring path = OutputPath(FOLDERID_Pictures, L"png");
+                    ok = !path.empty() && SavePng(cap.W, cap.H, frame, path);
+                    break;
+                }
+        }
+        BarStatus(ok ? L"Zapisano zrzut w Obrazy\\Strażnik Pracowni" : L"Nie udało się zrobić zrzutu");
+        winrt::uninit_apartment();
+    }).detach();
+}
+
+static bool OpenWriter(const std::wstring& path, int w, int h, IMFSinkWriter** writer, DWORD* stream)
+{
+    IMFAttributes* attr = nullptr;
+    IMFMediaType* out = nullptr;
+    IMFMediaType* in = nullptr;
+    bool ok = SUCCEEDED(MFCreateAttributes(&attr, 1)) &&
+        SUCCEEDED(attr->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, TRUE)) &&
+        SUCCEEDED(MFCreateSinkWriterFromURL(path.c_str(), nullptr, attr, writer)) &&
+        SUCCEEDED(MFCreateMediaType(&out)) &&
+        SUCCEEDED(out->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video)) &&
+        SUCCEEDED(out->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264)) &&
+        SUCCEEDED(out->SetUINT32(MF_MT_AVG_BITRATE, (UINT32)std::max(2000000, std::min(12000000, w * h * 4)))) &&
+        SUCCEEDED(out->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive)) &&
+        SUCCEEDED(MFSetAttributeSize(out, MF_MT_FRAME_SIZE, w, h)) &&
+        SUCCEEDED(MFSetAttributeRatio(out, MF_MT_FRAME_RATE, 30, 1)) &&
+        SUCCEEDED(MFSetAttributeRatio(out, MF_MT_PIXEL_ASPECT_RATIO, 1, 1)) &&
+        SUCCEEDED((*writer)->AddStream(out, stream)) &&
+        SUCCEEDED(MFCreateMediaType(&in)) &&
+        SUCCEEDED(in->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video)) &&
+        SUCCEEDED(in->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12)) &&
+        SUCCEEDED(in->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive)) &&
+        SUCCEEDED(in->SetUINT32(MF_MT_DEFAULT_STRIDE, (UINT32)w)) &&
+        SUCCEEDED(MFSetAttributeSize(in, MF_MT_FRAME_SIZE, w, h)) &&
+        SUCCEEDED(MFSetAttributeRatio(in, MF_MT_FRAME_RATE, 30, 1)) &&
+        SUCCEEDED(MFSetAttributeRatio(in, MF_MT_PIXEL_ASPECT_RATIO, 1, 1)) &&
+        SUCCEEDED((*writer)->SetInputMediaType(*stream, in, nullptr)) &&
+        SUCCEEDED((*writer)->BeginWriting());
+    SafeRelease(in); SafeRelease(out); SafeRelease(attr);
+    return ok;
+}
+
+static bool WriteFrame(IMFSinkWriter* writer, DWORD stream, const std::vector<BYTE>& bgra, int w, int h, LONGLONG time, LONGLONG duration)
+{
+    IMFMediaBuffer* buf = nullptr;
+    IMFSample* sample = nullptr;
+    DWORD size = (DWORD)w * h * 3 / 2;
+    BYTE* p = nullptr;
+    bool ok = SUCCEEDED(MFCreateMemoryBuffer(size, &buf)) && SUCCEEDED(buf->Lock(&p, nullptr, nullptr));
+    if (ok)
+    {
+        BgraToNv12(bgra.data(), w * 4, w, h, p, p + (size_t)w * h);
+        buf->Unlock();
+        ok = SUCCEEDED(buf->SetCurrentLength(size)) && SUCCEEDED(MFCreateSample(&sample)) && SUCCEEDED(sample->AddBuffer(buf)) &&
+             SUCCEEDED(sample->SetSampleTime(time)) && SUCCEEDED(sample->SetSampleDuration(duration)) &&
+             SUCCEEDED(writer->WriteSample(stream, sample));
+    }
+    SafeRelease(sample); SafeRelease(buf);
+    return ok;
+}
+
+static void RecordLoop(std::wstring path)
+{
+    winrt::init_apartment(winrt::apartment_type::multi_threaded);
+    MFStartup(MF_VERSION, MFSTARTUP_LITE);
+    bool ok = false, written = false;
+    {
+        WindowCapture cap;
+        cap.W = 0; cap.maxW = 1920; // większe okno (np. monitor 4K) – nagranie zmniejszone do szerokości 1920
+        std::string error;
+        std::vector<BYTE> frame;
+        IMFSinkWriter* writer = nullptr;
+        DWORD stream = 0;
+        bool have = false;
+        if (cap.Init(g_v.wnd, error, false))
+            for (int i = 0; i < 30 && !have && !g_recStop; i++) { WaitForSingleObject(cap.frameEvent, 100); have = cap.Next(frame, error); }
+        ok = have && OpenWriter(path, cap.W, cap.H, &writer, &stream);
+        const LONGLONG step = 10000000 / 30;
+        LONGLONG t = 0;
+        double start = NowMs();
+        g_recStart = start;
+        while (ok && !g_recStop)
+        {
+            // Stałe 30 kl./s: gdy okno się nie zmienia, powtarzamy ostatnią klatkę.
+            ok = WriteFrame(writer, stream, frame, cap.W, cap.H, t, step);
+            written = written || ok;
+            t += step;
+            double now = NowMs();
+            if (now - start > t / 10000.0 + 500) t = (LONGLONG)((now - start) * 10000) / step * step; // komputer nie nadążał – dalej od teraz
+            while (!g_recStop && (now = NowMs()) < start + t / 10000.0)
+                WaitForSingleObject(cap.frameEvent, (DWORD)std::max(1.0, start + t / 10000.0 - now));
+            cap.Next(frame, error); // nowa klatka okna (jeśli była)
+        }
+        if (writer)
+        {
+            if (written && FAILED(writer->Finalize())) written = false;
+            writer->Release();
+        }
+    }
+    if (!written) DeleteFileW(path.c_str());
+    g_recording = false;
+    BarStatus(written ? L"Zapisano film w Wideo\\Strażnik Pracowni" : L"Nie udało się nagrać obrazu");
+    MFShutdown();
+    winrt::uninit_apartment();
+}
+
+static void ToggleRecording()
+{
+    if (g_recording) { g_recStop = true; return; } // wątek domknie plik i pokaże komunikat
+    if (g_recThread.joinable()) g_recThread.join();
+    std::wstring path = OutputPath(FOLDERID_Videos, L"mp4");
+    if (path.empty()) { BarStatus(L"Brak folderu Wideo"); return; }
+    g_recStop = false;
+    g_recording = true;
+    g_recStart = NowMs();
+    g_recThread = std::thread(RecordLoop, path);
+    InvalidateRect(g_bar, nullptr, FALSE);
+}
+
+static void StopRecordingAndWait()
+{
+    g_recStop = true;
+    if (g_recThread.joinable()) g_recThread.join();
+}
+
+// Wymiary paska (w punktach 96 dpi): dwa kwadratowe przyciski z ikonami; podczas nagrywania obok „stop” licznik czasu,
+// komunikat po zapisie na chwilę poszerza pasek.
+static const int BarPad = 4, BarBtn = 28, BarTimer = 46, BarStatusW = 290;
+
+static bool BarHasStatus()
+{
+    std::lock_guard<std::mutex> g(g_statusLock);
+    return NowMs() < g_statusUntil;
+}
+
+static int BarWidthDip()
+{
+    if (BarHasStatus()) return BarStatusW;
+    return BarPad * 3 + BarBtn * 2 + (g_recording ? BarTimer : 0);
+}
+
+static RECT BarButtonRect(int i, float sc)
+{
+    int pad = (int)(BarPad * sc), b = (int)(BarBtn * sc);
+    int left = pad + i * (b + pad), w = b + (i == 1 && g_recording ? (int)(BarTimer * sc) : 0);
+    return { left, pad, left + w, pad + b };
+}
+
+static int BarHit(HWND, int x, int y)
+{
+    if (BarHasStatus()) return -1;
+    float sc = GetDpiForWindow(g_bar) / 96.0f;
+    POINT pt = { x, y };
+    for (int i = 0; i < 2; i++) { RECT b = BarButtonRect(i, sc); if (PtInRect(&b, pt)) return i; }
+    return -1;
+}
+
+static void BarDraw(HWND h, HDC dc)
+{
+    RECT rc; GetClientRect(h, &rc);
+    HDC mem = CreateCompatibleDC(dc);
+    HBITMAP bmp = CreateCompatibleBitmap(dc, rc.right, rc.bottom);
+    HGDIOBJ oldBmp = SelectObject(mem, bmp);
+    float sc = GetDpiForWindow(h) / 96.0f;
+
+    HBRUSH bg = CreateSolidBrush(RGB(0x17, 0x14, 0x2E));
+    FillRect(mem, &rc, bg);
+    DeleteObject(bg);
+    HFONT icon = CreateFontW(-(int)(14 * sc), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe MDL2 Assets");
+    HFONT text = CreateFontW(-(int)(12 * sc), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    HGDIOBJ oldFont = SelectObject(mem, text);
+    SetBkMode(mem, TRANSPARENT);
+
+    std::wstring status;
+    { std::lock_guard<std::mutex> g(g_statusLock); if (NowMs() < g_statusUntil) status = g_status; }
+    if (!status.empty())
+    {
+        SetTextColor(mem, RGB(0xF2, 0xF2, 0xF8));
+        DrawTextW(mem, status.c_str(), (int)status.size(), &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    }
+    else
+    {
+        SelectObject(mem, GetStockObject(NULL_PEN));
+        for (int i = 0; i < 2; i++)
+        {
+            RECT b = BarButtonRect(i, sc);
+            bool rec = i == 1 && g_recording;
+            HBRUSH fill = CreateSolidBrush(rec ? (g_barHot == i ? RGB(0xE8, 0x34, 0x62) : RGB(0xCC, 0x22, 0x50))
+                                               : (g_barHot == i ? RGB(0x3A, 0x34, 0x6E) : RGB(0x28, 0x24, 0x4E)));
+            HGDIOBJ oldBrush = SelectObject(mem, fill);
+            RoundRect(mem, b.left, b.top, b.right + 1, b.bottom + 1, (int)(8 * sc), (int)(8 * sc));
+            SelectObject(mem, oldBrush);
+            DeleteObject(fill);
+
+            const wchar_t* glyph = i == 0 ? L"\xE722" : rec ? L"\xE71A" : L"\xE7C8"; // aparat / stop / nagrywanie
+            RECT ri = { b.left, b.top, b.left + (int)(BarBtn * sc), b.bottom };
+            SelectObject(mem, icon);
+            SetTextColor(mem, i == 1 && !rec ? RGB(0xFF, 0x4D, 0x6D) : RGB(0xFF, 0xFF, 0xFF));
+            DrawTextW(mem, glyph, 1, &ri, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            if (rec)
+            {
+                int secs = (int)((NowMs() - g_recStart) / 1000);
+                wchar_t t[16]; swprintf_s(t, L"%02d:%02d", secs / 60, secs % 60);
+                RECT rt = { ri.right - (int)(2 * sc), b.top, b.right, b.bottom };
+                SelectObject(mem, text);
+                SetTextColor(mem, RGB(0xFF, 0xFF, 0xFF));
+                DrawTextW(mem, t, -1, &rt, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            }
+        }
+    }
+    BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, oldFont);
+    DeleteObject(icon); DeleteObject(text);
+    SelectObject(mem, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+}
+
+static void BarPlace();
+
+static LRESULT CALLBACK BarProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg)
+    {
+    case WM_MOUSEACTIVATE: return MA_NOACTIVATE; // fokus zostaje w oknie podglądu (sterowanie klawiaturą)
+    case WM_SETCURSOR: SetCursor(LoadCursor(nullptr, IDC_HAND)); return TRUE;
+    case WM_MOUSEMOVE:
+    {
+        int hot = BarHit(h, GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+        if (hot != g_barHot) { g_barHot = hot; InvalidateRect(h, nullptr, FALSE); }
+        TRACKMOUSEEVENT t = { sizeof(t), TME_LEAVE, h, 0 };
+        TrackMouseEvent(&t);
+        return 0;
+    }
+    case WM_MOUSELEAVE: g_barHot = -1; InvalidateRect(h, nullptr, FALSE); return 0;
+    case WM_LBUTTONUP:
+    {
+        int b = BarHit(h, GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+        if (b == 0) TakeScreenshot();
+        if (b == 1) ToggleRecording();
+        return 0;
+    }
+    case WM_TIMER: case WM_APP_BAR: BarPlace(); InvalidateRect(h, nullptr, FALSE); return 0;
+    case WM_ERASEBKGND: return 1;
+    case WM_PAINT: { PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps); BarDraw(h, dc); EndPaint(h, &ps); return 0; }
+    case WM_PRINTCLIENT: BarDraw(h, (HDC)wp); return 0;
+    }
+    return DefWindowProcW(h, msg, wp, lp);
+}
+
+// Pasek nad prawym górnym rogiem obrazu (ukryty, gdy okno podglądu jest zminimalizowane).
+static void BarPlace()
+{
+    if (!g_bar) return;
+    HWND v = g_v.wnd;
+    if (IsIconic(v) || !IsWindowVisible(v)) { ShowWindow(g_bar, SW_HIDE); return; }
+    RECT rc; GetClientRect(v, &rc);
+    POINT p = { rc.right, 0 };
+    ClientToScreen(v, &p);
+    float sc = GetDpiForWindow(v) / 96.0f;
+    int w = (int)(BarWidthDip() * sc), h = (int)((BarBtn + 2 * BarPad) * sc), m = (int)(10 * sc);
+    RECT old; GetWindowRect(g_bar, &old);
+    bool resized = old.right - old.left != w || old.bottom - old.top != h;
+    if (resized) SetWindowRgn(g_bar, CreateRoundRectRgn(0, 0, w + 1, h + 1, (int)(10 * sc), (int)(10 * sc)), FALSE);
+    if (resized || old.left != p.x - w - m || old.top != p.y + m || !IsWindowVisible(g_bar))
+        SetWindowPos(g_bar, nullptr, p.x - w - m, p.y + m, w, h, SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
+    // Dymki z opisem przycisków (pasek ma same ikony).
+    for (int i = 0; i < 2 && g_barTip; i++)
+    {
+        TOOLINFOW ti = { sizeof(ti) };
+        ti.hwnd = g_bar; ti.uId = i;
+        ti.rect = BarButtonRect(i, sc);
+        if (BarHasStatus()) ti.rect = {};
+        ti.lpszText = const_cast<LPWSTR>(i == 0 ? L"Zrzut obrazu (PNG w folderze Obrazy)"
+            : g_recording ? L"Zatrzymaj nagrywanie" : L"Nagrywaj obraz (MP4 w folderze Wideo)");
+        SendMessageW(g_barTip, TTM_NEWTOOLRECTW, 0, (LPARAM)&ti);
+        SendMessageW(g_barTip, TTM_UPDATETIPTEXTW, 0, (LPARAM)&ti);
+    }
+}
+
+static void CreateBar(HINSTANCE inst)
+{
+    WNDCLASSW bc = {};
+    bc.lpfnWndProc = BarProc;
+    bc.hInstance = inst;
+    bc.lpszClassName = L"StraznikPasekNagrywania";
+    RegisterClassW(&bc);
+    g_bar = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, bc.lpszClassName, L"", WS_POPUP,
+                            0, 0, 10, 10, g_v.wnd, nullptr, inst, nullptr); // właściciel = okno podglądu (zawsze nad nim)
+    SetWindowDisplayAffinity(g_bar, WDA_EXCLUDEFROMCAPTURE); // nie trafia też do nagrań ekranu innymi programami
+    SetTimer(g_bar, 1, 500, nullptr); // licznik czasu nagrania i znikanie komunikatów
+    g_barTip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+                               CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, g_bar, nullptr, inst, nullptr);
+    for (int i = 0; i < 2 && g_barTip; i++)
+    {
+        TOOLINFOW ti = { sizeof(ti) };
+        ti.uFlags = TTF_SUBCLASS;
+        ti.hwnd = g_bar; ti.uId = i;
+        ti.lpszText = const_cast<LPWSTR>(L"");
+        SendMessageW(g_barTip, TTM_ADDTOOLW, 0, (LPARAM)&ti);
+    }
+}
+
 static LRESULT CALLBACK ViewerProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 {
     switch (msg)
@@ -1790,7 +2199,9 @@ static LRESULT CALLBACK ViewerProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         break;
     case WM_SIZE:
         if (g_r.haveImage) g_r.Present(h);
+        BarPlace();
         return 0;
+    case WM_MOVE: BarPlace(); break;
     case WM_MOUSEMOVE: case WM_MOUSEWHEEL: case WM_MOUSEHWHEEL:
     case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK:
     case WM_RBUTTONDOWN: case WM_RBUTTONUP: case WM_RBUTTONDBLCLK:
@@ -1853,10 +2264,13 @@ static int RunViewer(const std::wstring& title, bool control)
     AppendMenuW(sys, MF_STRING, IDM_FULL, L"Pełny ekran\tF11, przy sterowaniu Ctrl+Alt+Pause");
     g_kbHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardHook, GetModuleHandleW(nullptr), 0);
     SetControl(g_v.wnd, control);
+    CreateBar(wc.hInstance);
     ShowWindow(g_v.wnd, SW_SHOWMAXIMIZED);
+    BarPlace();
     std::thread(ViewerReader).detach();
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0)) { TranslateMessage(&m); DispatchMessageW(&m); }
+    StopRecordingAndWait(); // okno zamknięte w trakcie nagrywania – plik MP4 trzeba domknąć
     ExitProcess(0);
 }
 

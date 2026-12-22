@@ -17,7 +17,7 @@
     <GenerateAppConfig>false</GenerateAppConfig>
     <DebugType>none</DebugType>
     <Product>Strażnik Pracowni</Product>
-    <Version>3.4.0</Version>
+    <Version>3.5.0</Version>
     <!-- Znacznik kompilacji (UTC) – konsola po nim poznaje, że agent ma starszą wersję i trzeba go zaktualizować. -->
     <SourceRevisionId>build$([System.DateTime]::UtcNow.ToString("yyyyMMddHHmmss"))</SourceRevisionId>
     <!-- Własne Main (Program.cs): okno programu albo usługa agenta („/service”). -->

@@ -141,7 +141,7 @@ Natywny pomocnik **`StraznikScreen.exe`** (C++17, x64, bez zależności poza sys
 | `snap` / `snap loop` | uczeń | JPEG (WIC) tylko po zmianie obrazu, najwyżej 1/s – miniatury na kafelkach |
 | `capture monitor X Y` | nauczyciel | prezentacja wybranego monitora (piksele fizyczne, także monitor na drugiej karcie) |
 | `capture window HWND` | nauczyciel | Windows.Graphics.Capture (C++/WinRT); procesor wideo skaluje do stałego 1920×1080 z zachowaniem proporcji |
-| `view` | nauczyciel | dekoder H.264 MF + procesor wideo D3D11 (NV12→RGB i skalowanie na karcie) |
+| `view` | nauczyciel | dekoder H.264 MF + procesor wideo D3D11 (NV12→RGB i skalowanie na karcie); zrzut (PNG, WIC) i nagranie (MP4, `IMFSinkWriter`, H.264, 30 kl./s) okna razem z paskiem tytułu przez Windows.Graphics.Capture – pasek przycisków jest osobnym oknem z `WDA_EXCLUDEFROMCAPTURE` |
 | `wall` | nauczyciel | „Podgląd pracowni”: dekoder na kafelek, jeden procesor wideo, napisy Direct2D |
 | `display` | uczeń | 1 = blokada (czarny ekran + kłódka), 2 = prezentacja na pełnym ekranie; dekodowanie sprzętowe DXVA, wyświetlana tylko najnowsza klatka |
 

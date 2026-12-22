@@ -102,6 +102,12 @@ Dwuklik na miniaturze otwiera pełny podgląd tego ucznia, a **F11** włącza pe
   Działa nawet na ekranie logowania i przy okienkach „Czy zezwolić na zmiany” (UAC).
 - **F11** albo **Ctrl+Alt+Pause** włącza i wyłącza pełny ekran.
 - Skrótu **Ctrl+Alt+Del** nie da się przekazać, bo Windows zawsze obsługuje go lokalnie.
+- W prawym górnym rogu obrazu są przyciski **Zrzut** i **Nagraj**. Zrzut zapisuje obraz okna jako PNG w folderze
+  *Obrazy\Strażnik Pracowni*. Nagraj zapisuje film MP4 w folderze *Wideo\Strażnik Pracowni*; drugi klik
+  (**Zatrzymaj**, z licznikiem czasu) kończy nagranie. Zrzut i film obejmują pasek tytułu z nazwą stanowiska,
+  a nazwa pliku to stanowisko, data i godzina. Same przyciski nie trafiają do obrazu ani do sterowania uczniem.
+  Zamknięcie okna w trakcie nagrywania poprawnie zapisuje film. Na pełnym ekranie (F11) paska tytułu nie ma,
+  więc nie będzie go też na nagraniu.
 
 ### Polecenia dla wyłączonych komputerów
 
