@@ -268,7 +268,7 @@ na ilu komputerach program jest zainstalowany. Niektóre programy da się zainst
 jednym kliknięciem (przycisk **„Zainstaluj”**):
 
 - **„Ścieżki”** – instalują się na koncie zalogowanego ucznia;
-- **WinRAR** (Zarządzanie → Programy narzędziowe) – instaluje się dla wszystkich kont, nikt nie musi być zalogowany.
+- **WinRAR** i **7-Zip** (Zarządzanie → Programy narzędziowe) – instalują się dla wszystkich kont, nikt nie musi być zalogowany.
   Agent pobiera najnowszą polską wersję ze strony producenta i instaluje ją tylko wtedy, gdy instalator ma ważny podpis
   cyfrowy producenta. Tam, gdzie ta wersja już jest, nic się nie zmienia.
 

@@ -140,13 +140,15 @@ namespace StraznikPracowni
                     // Program dla wszystkich kont, instalowany na koncie systemowym. Tylko programy z listy agenta –
                     // skąd pobrać i jak sprawdzić instalator, wie agent, nie konsola.
                     string program = request.Str("program");
-                    if (program != "winrar") return Fail("Nieznany program.");
+                    string name = program == "winrar" ? "WinRAR" : program == "7zip" ? "7-Zip" : null;
+                    if (name == null) return Fail("Nieznany program.");
                     lock (InstallSync)
                     {
-                        AgentLog.Write($"{remote}: instalacja WinRAR (dla wszystkich kont)");
-                        var result = Installers.InstallWinRar(out string error);
-                        if (result == null) { AgentLog.Write($"Instalacja WinRAR: {error}"); return Fail(error); }
-                        AgentLog.Write($"Instalacja WinRAR: wersja {result}");
+                        AgentLog.Write($"{remote}: instalacja {name} (dla wszystkich kont)");
+                        string error;
+                        var result = program == "winrar" ? Installers.InstallWinRar(out error) : Installers.Install7Zip(out error);
+                        if (result == null) { AgentLog.Write($"Instalacja {name}: {error}"); return Fail(error); }
+                        AgentLog.Write($"Instalacja {name}: wersja {result}");
                         return Ok(new Dictionary<string, object> { ["version"] = result });
                     }
                 }

@@ -11,7 +11,7 @@ a do tego pilot prezentacji w telefonie – w jednym pliku `.exe`, bez serwera i
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4)
 ![C++](https://img.shields.io/badge/C%2B%2B-Direct3D%2011%20%C2%B7%20Media%20Foundation-00599C)
-![Wersja](https://img.shields.io/badge/wersja-3.5.0-ff4fa3)
+![Wersja](https://img.shields.io/badge/wersja-3.5.1-ff4fa3)
 ![Licencja MIT](https://img.shields.io/badge/licencja-MIT-green)
 ![Zbudowano z Claude Code](https://img.shields.io/badge/zbudowano%20z-Claude%20Code-D97757?logo=claude&logoColor=white)
 

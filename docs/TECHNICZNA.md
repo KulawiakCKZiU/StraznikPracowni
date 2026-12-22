@@ -186,7 +186,7 @@ Natywny pomocnik **`StraznikScreen.exe`** (C++17, x64, bez zależności poza sys
 | Wake-on-LAN | Agent ok. 45 s po starcie i przed wyłączeniem ustawia `HiberbootEnabled=0` i „Wake on Magic Packet” na fizycznych kartach. Konsola zapamiętuje MAC z raportu agenta. |
 | Wyłączanie | `InitiateShutdown` z `SHUTDOWN_INSTALL_UPDATES`, zapas `shutdown.exe`. |
 | Instalacja programu | `programs.install`: `latest.yml` z wydania GitHub (electron-builder) → pobranie do `%ProgramData%\StraznikPracowni\Instalatory` (zapis tylko SYSTEM i administratorzy) → weryfikacja SHA-512 → `/S` na koncie ucznia; jedna automatyczna ponowna próba. |
-| Instalacja dla wszystkich kont | `programs.installMachine` (tylko programy z listy agenta, obecnie `winrar`): numer najnowszej polskiej wersji ze strony rarlab.com → pobranie `winrar-x64-NNNpl.exe` → weryfikacja podpisu Authenticode (`WinVerifyTrust` + wydawca „win.rar GmbH”) → `/S` na koncie SYSTEM. Ta sama wersja już zainstalowana (rejestr `Uninstall\WinRAR archiver`) – bez zmian. |
+| Instalacja dla wszystkich kont | `programs.installMachine` (tylko programy z listy agenta: `winrar`, `7zip`). **WinRAR:** numer najnowszej polskiej wersji ze strony rarlab.com → pobranie `winrar-x64-NNNpl.exe` → weryfikacja podpisu Authenticode (`WinVerifyTrust` + wydawca „win.rar GmbH”) → `/S` na koncie SYSTEM. Ta sama wersja już zainstalowana (rejestr `Uninstall\WinRAR archiver`) – bez zmian. **7-Zip:** najnowsze wydanie z API GitHuba (`ip7z/7zip`, oficjalne repozytorium autora) → pobranie `7zNNNN-x64.exe` → zgodność SHA-256 z polem `digest` zasobu → `/S` na koncie SYSTEM; ta sama wersja w `Uninstall\7-Zip` – bez zmian. |
 
 Wszystkie blokady Strażnika są zdejmowane przy odinstalowaniu (`AgentInstaller.RemoveAllLocks`).
 

@@ -122,9 +122,97 @@ namespace StraznikPracowni
                 }
             }
 
+            return RunSilent(target, version, out error);
+        }
+
+        // ---------- 7-Zip: instalacja dla wszystkich kont (konto systemowe) ----------
+
+        private const string SevenZipRelease = "https://api.github.com/repos/ip7z/7zip/releases/latest";
+
+        /// <summary>
+        /// Najnowszy 7-Zip (64-bit) z oficjalnych wydań autora na GitHubie (ip7z/7zip – link ze strony 7-zip.org).
+        /// Instalator jest wielojęzyczny (język według systemu). Plik sprawdzany sumą SHA-256 podaną przez GitHub,
+        /// cicha instalacja „/S” dla wszystkich kont. Zwraca zainstalowaną wersję albo null (wtedy <paramref name="error"/>).
+        /// </summary>
+        public static string Install7Zip(out string error)
+        {
+            error = null;
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            string json;
             try
             {
-                using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target, "/S")
+                using (var web = new WebClient())
+                {
+                    web.Headers[HttpRequestHeader.UserAgent] = "StraznikPracowni"; // GitHub wymaga nagłówka User-Agent
+                    web.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
+                    json = web.DownloadString(SevenZipRelease);
+                }
+            }
+            catch (Exception ex) { error = "Nie udało się sprawdzić najnowszej wersji: " + ex.Message; return null; }
+
+            // Zasób „7zNNNN-x64.exe” z sumą SHA-256 (pole digest) i adresem pobrania.
+            string file = null, url = null, digest = null;
+            try
+            {
+                if (LabProtocol.FromJson(json).TryGetValue("assets", out var list) && list is System.Collections.ArrayList assets)
+                    foreach (var o in assets)
+                        if (o is System.Collections.Generic.Dictionary<string, object> a &&
+                            a.TryGetValue("name", out var n) && n is string name && Regex.IsMatch(name, @"^7z\d{3,5}-x64\.exe$"))
+                        {
+                            file = name;
+                            url = a.TryGetValue("browser_download_url", out var u) ? u as string : null;
+                            digest = a.TryGetValue("digest", out var g) ? g as string : null;
+                        }
+            }
+            catch (Exception ex) { error = "Nieznany format opisu wydania 7-Zip: " + ex.Message; return null; }
+            if (file == null || url == null || digest == null || !digest.StartsWith("sha256:") ||
+                !url.StartsWith("https://github.com/ip7z/7zip/releases/download/", StringComparison.Ordinal))
+            { error = "Na stronie wydań 7-Zip nie ma instalatora 64-bitowego z sumą kontrolną."; return null; }
+            string sha = digest.Substring(7).ToLowerInvariant();
+            string digits = Regex.Match(file, @"\d+").Value;
+            string version = digits.Substring(0, digits.Length - 2) + "." + digits.Substring(digits.Length - 2); // 2606 -> 26.06
+
+            string installed = InstalledVersion("7-Zip");
+            if (installed != null && (installed == version || installed.StartsWith(version + "."))) return version + " (już była)";
+
+            PrepareFolder();
+            string target = Path.Combine(Folder, file);
+            if (!File.Exists(target) || Sha256(target) != sha)
+            {
+                string part = target + ".part";
+                try
+                {
+                    using (var web = new WebClient())
+                    {
+                        web.Headers[HttpRequestHeader.UserAgent] = "StraznikPracowni";
+                        web.DownloadFile(url, part);
+                    }
+                    if (Sha256(part) != sha)
+                    {
+                        File.Delete(part);
+                        error = "Pobrany instalator jest uszkodzony albo podmieniony (suma kontrolna się nie zgadza) – nie instaluję.";
+                        return null;
+                    }
+                    if (File.Exists(target)) File.Delete(target);
+                    File.Move(part, target);
+                }
+                catch (Exception ex)
+                {
+                    try { File.Delete(part); } catch { }
+                    error = "Nie udało się pobrać instalatora: " + ex.Message;
+                    return null;
+                }
+            }
+            return RunSilent(target, version, out error);
+        }
+
+        /// <summary>Cicha instalacja „/S” (konto systemowe – dla wszystkich kont). Zwraca wersję albo null.</summary>
+        private static string RunSilent(string installer, string version, out string error)
+        {
+            error = null;
+            try
+            {
+                using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(installer, "/S")
                        { UseShellExecute = false, CreateNoWindow = true }))
                 {
                     if (!p.WaitForExit(10 * 60 * 1000)) { error = "Instalator nie skończył pracy w ciągu 10 minut."; return null; }
@@ -135,14 +223,17 @@ namespace StraznikPracowni
             return version;
         }
 
-        private static string InstalledWinRarVersion()
+        private static string InstalledWinRarVersion() => InstalledVersion("WinRAR archiver");
+
+        /// <summary>DisplayVersion z klucza odinstalowania (rejestr 64- i 32-bitowy) albo null.</summary>
+        private static string InstalledVersion(string uninstallKey)
         {
             foreach (var view in new[] { Microsoft.Win32.RegistryView.Registry64, Microsoft.Win32.RegistryView.Registry32 })
             {
                 try
                 {
                     using (var hklm = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, view))
-                    using (var k = hklm.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\WinRAR archiver"))
+                    using (var k = hklm.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\" + uninstallKey))
                         if (k?.GetValue("DisplayVersion") is string v) return v.Trim();
                 }
                 catch { }
@@ -238,6 +329,13 @@ namespace StraznikPracowni
         {
             var m = Regex.Match(yml, "^" + Regex.Escape(key) + @":\s*'?([^'\r\n]+?)'?\s*$", RegexOptions.Multiline);
             return m.Success ? m.Groups[1].Value : null;
+        }
+
+        private static string Sha256(string path)
+        {
+            using (var sha = SHA256.Create())
+            using (var f = File.OpenRead(path))
+                return BitConverter.ToString(sha.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
         }
 
         private static string Sha512(string path)

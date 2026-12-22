@@ -70,6 +70,7 @@ namespace StraznikPracowni
             ["WinSCP"] = "https://winscp.net/favicon.ico",
             ["PuTTY"] = "https://www.chiark.greenend.org.uk/~sgtatham/putty/putty.ico",
             ["WinRAR"] = "https://www.win-rar.com/favicon.ico",
+            ["7-Zip"] = "https://www.7-zip.org/favicon.ico",
         };
 
         // Programy, których plik ma gorszą ikonę niż strona (Python: ikona instalatora, Veyon: mała ikona w ramce).
@@ -176,6 +177,9 @@ namespace StraznikPracowni
             new Download { Name = "WinRAR", Description = "Pakowanie i rozpakowywanie archiwów (RAR, ZIP, 7z i inne) – polska wersja. Bezpłatny okres próbny, w szkole wymagana licencja",
                            Url = "https://www.win-rar.com/download.html?&L=9", Letters = "R", Gradient = "PrimaryGradient", InstalledMatch = "WinRAR",
                            MachineInstall = "winrar" },
+            new Download { Name = "7-Zip", Description = "Pakowanie i rozpakowywanie archiwów (7z, ZIP, RAR i inne), z polskim menu – bezpłatny, także w szkołach",
+                           Url = "https://www.7-zip.org/download.html", Letters = "7z", Gradient = "GreenGradient", InstalledMatch = "7-Zip",
+                           MachineInstall = "7zip" },
         };
 
         private static Download SublimeText() =>
@@ -966,8 +970,8 @@ namespace StraznikPracowni
                 string on = online.Count == 1 ? "komputerze " + online[0].Name
                     : $"{online.Count} {UiHelpers.Plural(online.Count, "komputerze", "komputerach", "komputerach")}";
                 if (!MessageDialog.Confirm(Window.GetWindow(this), "Zainstalować " + d.Name + "?",
-                        $"Na {on} agent pobierze ze strony producenta najnowszą polską wersję programu „{d.Name}”, sprawdzi jej " +
-                        "podpis cyfrowy i zainstaluje ją bez pytań dla wszystkich kont (nie trzeba nikogo logować).\n\n" +
+                        $"Na {on} agent pobierze od producenta najnowszą wersję programu „{d.Name}”, sprawdzi, czy instalator " +
+                        "jest oryginalny, i zainstaluje go bez pytań dla wszystkich kont (nie trzeba nikogo logować).\n\n" +
                         "Tam, gdzie ta wersja już jest, nic się nie zmieni.", "Zainstaluj")) return;
                 await RunInstallAsync(button, d, online, new Dictionary<string, object>
                     { ["op"] = "programs.installMachine", ["program"] = d.MachineInstall });
