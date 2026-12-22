@@ -364,6 +364,8 @@ namespace StraznikPracowni
         {
             string op = request.Str("op");
             return op == "web.block" || op == "web.unblock" ? "web"
+                : op == "net.block" || op == "net.unblock" ? "net"
+                : op == "usb.block" || op == "usb.unblock" ? "usb"
                 : op == "wallpaper" ? "wallpaper"
                 : op != null && op.StartsWith("personalize.") && op != "personalize.get" ? op.Substring("personalize.".Length)
                 : null;
@@ -419,6 +421,46 @@ namespace StraznikPracowni
                     "Chrome, Edge i Opera zauważą zmianę same; Firefox – po ponownym uruchomieniu.",
                     "Odblokuj strony")) return;
             await RunAsync(targets, "Odblokowanie stron", new Dictionary<string, object> { ["op"] = "web.unblock" });
+        }
+
+        private async void BlockNet_Click(object sender, RoutedEventArgs e)
+        {
+            var targets = Targets(sender);
+            if (targets.Count == 0) return;
+            if (!MessageDialog.Confirm(Window.GetWindow(this), "Zablokować cały internet?",
+                    $"Zapora Windows na {targets.Count} {UiHelpers.Plural(targets.Count, "komputerze", "komputerach", "komputerach")} " +
+                    "zablokuje każdy program łączący się z internetem – także przeglądarki z dozwolonymi stronami, gry i komunikatory.\n\n" +
+                    "Sieć szkolna działa dalej: podgląd, prezentacja, pliki i drukarki.\n" +
+                    "Wyłączone komputery dostaną blokadę po włączeniu.",
+                    "Zablokuj internet")) return;
+            await RunAsync(targets, "Blokada internetu", new Dictionary<string, object> { ["op"] = "net.block" });
+        }
+
+        private async void UnblockNet_Click(object sender, RoutedEventArgs e)
+        {
+            var targets = Targets(sender);
+            if (targets.Count == 0) return;
+            await RunAsync(targets, "Odblokowanie internetu", new Dictionary<string, object> { ["op"] = "net.unblock" });
+        }
+
+        private async void BlockUsb_Click(object sender, RoutedEventArgs e)
+        {
+            var targets = Targets(sender);
+            if (targets.Count == 0) return;
+            if (!MessageDialog.Confirm(Window.GetWindow(this), "Zablokować pamięci USB?",
+                    $"Na {targets.Count} {UiHelpers.Plural(targets.Count, "komputerze", "komputerach", "komputerach")} " +
+                    "pendrive'y, dyski zewnętrzne, telefony podłączone jako pamięć i płyty będą niedostępne dla wszystkich kont.\n\n" +
+                    "Mysz, klawiatura, słuchawki i kamera działają normalnie.\n" +
+                    "Wyłączone komputery dostaną blokadę po włączeniu.",
+                    "Zablokuj USB")) return;
+            await RunAsync(targets, "Blokada pamięci USB", new Dictionary<string, object> { ["op"] = "usb.block" });
+        }
+
+        private async void UnblockUsb_Click(object sender, RoutedEventArgs e)
+        {
+            var targets = Targets(sender);
+            if (targets.Count == 0) return;
+            await RunAsync(targets, "Odblokowanie pamięci USB", new Dictionary<string, object> { ["op"] = "usb.unblock" });
         }
 
         /// <summary>Okno „Personalizacja” – każda zakładka zapisuje swoje ustawienia, okno zostaje otwarte.</summary>

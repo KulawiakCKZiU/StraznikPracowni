@@ -72,7 +72,7 @@ Każdy komputer ucznia to jeden **kafelek**. Kafelek pokazuje:
 - **podgląd ekranu ucznia**, odświeżany na bieżąco;
 - **stan**: *Włączony*, *Wyłączony* (z godziną, kiedy był ostatnio widziany) albo *Zmieniony klucz*;
 - **zalogowanego ucznia**, obciążenie procesora i pamięci oraz czas pracy;
-- **ikony blokad**: ustawienia ekranu, motyw, pasek zadań, tapeta i strony WWW.
+- **ikony blokad**: ustawienia ekranu, motyw, pasek zadań, tapeta, strony WWW (czerwona także przy blokadzie całego internetu) i pamięci USB.
 
 | Kolor ikony | Znaczenie |
 |---|---|
@@ -135,6 +135,13 @@ bez reszty pulpitu.
 **Blokada ▾ → Zablokuj ekran** wyświetla uczniom czarny ekran z kłódką i blokuje mysz i klawiaturę.
 Przydaje się, gdy chcesz, żeby klasa słuchała. **Odblokuj ekran** przywraca pracę.
 
+### Blokada pamięci USB
+
+**Blokada ▾ → Zablokuj pamięci USB** sprawia, że pendrive'y, dyski zewnętrzne, telefony podłączone jako pamięć
+i płyty są niedostępne dla wszystkich kont. Mysz, klawiatura, słuchawki i kamera działają normalnie, także nowo
+podłączone. Pendrive, który był już włożony, trzeba wyjąć i włożyć ponownie. Blokada działa po restarcie,
+a **Odblokuj pamięci USB** ją zdejmuje.
+
 ### WWW – blokada stron
 
 ![Blokada stron](img/blokada-stron.png)
@@ -146,6 +153,14 @@ Przydaje się, gdy chcesz, żeby klasa słuchała. **Odblokuj ekran** przywraca 
 - **Otwórz stronę WWW…** otwiera podany adres w przeglądarce u wszystkich zaznaczonych uczniów.
 
 Blokada działa na wszystkich kontach i po restarcie komputera.
+
+### WWW – blokada całego internetu
+
+**WWW ▾ → Zablokuj cały internet…** wyłącza internet dla **wszystkich programów**, nie tylko przeglądarek:
+gier, komunikatorów, przeglądarek przyniesionych na pendrivie. Robi to Zapora Windows, więc uczeń bez konta
+administratora jej nie wyłączy. Sieć szkolna działa dalej: podgląd, prezentacja, pliki i drukarki.
+Dozwolonych stron tu nie ma. Jeśli uczniowie mają mieć dostęp tylko do wybranych stron, użyj blokady stron.
+**Odblokuj internet** zdejmuje blokadę. Przydaje się np. na sprawdzian.
 
 ### Personalizacja
 

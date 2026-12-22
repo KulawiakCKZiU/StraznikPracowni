@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -35,6 +35,7 @@ namespace StraznikPracowni
         public long UptimeSeconds;
         public int Cpu, Ram;
         public bool WebBlocked, WallpaperLocked, ScreenLocked;
+        public bool NetBlocked, UsbBlocked; // cały internet (zapora), pamięci USB
         public bool DisplayLocked, ThemeLocked, TaskbarLocked; // blokady personalizacji (ekran i uśpienie, motyw, pasek zadań)
         public bool SessionLocked;    // ekran blokady Windows (np. po bezczynności)
         public string Wallpaper;
@@ -93,6 +94,8 @@ namespace StraznikPracowni
             Ram = (int)d.Long("ram");
             WebBlocked = d.Bool("webBlocked");
             WebAllowed = d.List("webAllowed");
+            NetBlocked = d.Bool("netBlocked");
+            UsbBlocked = d.Bool("usbBlocked");
             Wallpaper = d.Str("wallpaper");
             WallpaperLocked = d.Bool("wallpaperLocked");
             ScreenLocked = d.Bool("screenLocked");
@@ -160,14 +163,19 @@ namespace StraznikPracowni
         public Brush TaskbarLockBrush => LockBrush(TaskbarLocked);
         public Brush WallLockBrush => LockBrush(WallpaperLocked);
         /// <summary>Strony zablokowane z listą dozwolonych = blokada częściowa.</summary>
-        public Brush WebLockBrush => !WebBlocked ? Brushes2.Green : WebAllowed.Count > 0 ? Brushes2.Orange : Brushes2.Red;
+        /// Cały internet zablokowany zaporą = pełna blokada (niezależnie od blokady stron).
+        public Brush WebLockBrush => NetBlocked ? Brushes2.Red
+            : !WebBlocked ? Brushes2.Green : WebAllowed.Count > 0 ? Brushes2.Orange : Brushes2.Red;
+        public Brush UsbLockBrush => LockBrush(UsbBlocked);
 
         public string DisplayLockTip => "Ekran i uśpienie: " + (DisplayLocked ? "zablokowane" : "odblokowane");
         public string ThemeLockTip => "Motyw: " + (ThemeLocked ? "zablokowany" : "odblokowany");
         public string TaskbarLockTip => "Pasek zadań: " + (TaskbarLocked ? "zablokowany" : "odblokowany");
         public string WallLockTip => "Tapeta: " + (WallpaperLocked ? "zablokowana" : "odblokowana");
-        public string WebLockTip => "Strony WWW: " + (!WebBlocked ? "odblokowane"
+        public string WebLockTip => (NetBlocked ? "Internet: zablokowany zaporą (wszystkie programy)\n" : "") +
+            "Strony WWW: " + (!WebBlocked ? "odblokowane"
             : WebAllowed.Count > 0 ? $"zablokowane oprócz dozwolonych ({string.Join(", ", WebAllowed)})" : "wszystkie zablokowane");
+        public string UsbLockTip => "Pamięci USB: " + (UsbBlocked ? "zablokowane" : "odblokowane");
 
         private static Brush LockBrush(bool locked) => locked ? Brushes2.Red : Brushes2.Green;
 

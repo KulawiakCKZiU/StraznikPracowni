@@ -4,14 +4,14 @@
 
 **Jeden program do prowadzenia szkolnej pracowni komputerowej – z komputera nauczyciela.**
 
-Podgląd ekranów uczniów, prezentacja na wszystkie komputery, blokada stron i ekranu,
+Podgląd ekranów uczniów, prezentacja na wszystkie komputery, blokada stron, internetu, USB i ekranu,
 rozsyłanie i zbieranie plików, zdalne logowanie, włączanie i wyłączanie sali,
 a do tego pilot prezentacji w telefonie – w jednym pliku `.exe`, bez serwera i bez chmury.
 
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows)
 ![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4)
 ![C++](https://img.shields.io/badge/C%2B%2B-Direct3D%2011%20%C2%B7%20Media%20Foundation-00599C)
-![Wersja](https://img.shields.io/badge/wersja-3.3.0-ff4fa3)
+![Wersja](https://img.shields.io/badge/wersja-3.4.0-ff4fa3)
 ![Licencja MIT](https://img.shields.io/badge/licencja-MIT-green)
 ![Zbudowano z Claude Code](https://img.shields.io/badge/zbudowano%20z-Claude%20Code-D97757?logo=claude&logoColor=white)
 
@@ -39,7 +39,7 @@ albo wymagały serwera i domeny. Ten program działa w zwykłej grupie roboczej 
 |---|---|
 | 🖥️ **Podgląd sali** | Miniatury ekranów wszystkich uczniów na kafelkach, podgląd na żywo jednego komputera i przejęcie myszy i klawiatury. |
 | 📽️ **Prezentacja** | Ekran albo jedno okno nauczyciela na pełnym ekranie u wszystkich uczniów, z blokadą myszy i klawiatury. Płynnie, w 60 kl./s, przez H.264. |
-| 🔒 **Blokady** | Blokada ekranu, blokada stron WWW z listą dozwolonych, tapety, motywu, paska zadań i ustawień ekranu. Działają też po restarcie. |
+| 🔒 **Blokady** | Blokada ekranu, blokada stron WWW z listą dozwolonych, całego internetu (Zapora Windows), pamięci USB, tapety, motywu, paska zadań i ustawień ekranu. Działają też po restarcie. |
 | 📂 **Pliki** | Wysyłanie materiałów na wszystkie komputery naraz, zbieranie prac od uczniów, menedżer plików nauczyciel ↔ uczeń. |
 | ⚡ **Zasilanie i logowanie** | Włączanie sali przez Wake-on-LAN, wyłączanie, restart, wylogowanie i **zdalne zalogowanie** wybranego konta. |
 | 🛠️ **Zarządzanie** | Konta, programy (autostart, blokada uruchamiania, instalacja), czyszczenie komputerów przed nowym rokiem szkolnym. |

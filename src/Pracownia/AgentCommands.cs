@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -49,6 +49,29 @@ namespace StraznikPracowni
                             if (request.Bool("closeBrowsers")) PolicyService.CloseBrowsers();
                         }
                         AgentLog.Write($"{remote}: odblokowanie stron");
+                        return Ok(Status());
+
+                    case "net.block":
+                    {
+                        List<string> problems;
+                        lock (Sync) problems = InternetBlockService.Block();
+                        AgentLog.Write($"{remote}: blokada internetu (zapora)");
+                        return WithWarnings(Ok(Status()), problems);
+                    }
+
+                    case "net.unblock":
+                        lock (Sync) InternetBlockService.Unblock();
+                        AgentLog.Write($"{remote}: odblokowanie internetu (zapora)");
+                        return Ok(Status());
+
+                    case "usb.block":
+                        lock (Sync) UsbBlockService.Block();
+                        AgentLog.Write($"{remote}: blokada pamięci USB");
+                        return Ok(Status());
+
+                    case "usb.unblock":
+                        lock (Sync) UsbBlockService.Unblock();
+                        AgentLog.Write($"{remote}: odblokowanie pamięci USB");
                         return Ok(Status());
 
                     case "web.open":
@@ -278,6 +301,8 @@ namespace StraznikPracowni
                 ["ram"] = ramTotal == 0 ? 0 : (int)Math.Round(100.0 * ramUsed / ramTotal),
                 ["webBlocked"] = PolicyService.AreBrowsersBlocked(),
                 ["webAllowed"] = PolicyService.ReadAllowedDomains(),
+                ["netBlocked"] = InternetBlockService.IsBlocked(),
+                ["usbBlocked"] = UsbBlockService.IsBlocked(),
                 ["wallpaper"] = wallChoice,
                 ["wallpaperLocked"] = wallLocked,
                 ["screenLocked"] = ScreenDisplay.IsLocked,

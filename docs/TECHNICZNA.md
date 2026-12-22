@@ -113,7 +113,8 @@ prośby o klatkę kluczową i zdarzenia wejścia.
 | Grupa | Polecenia (`op`) |
 |---|---|
 | Stan | `status` (nazwa, użytkownik, CPU/RAM, czas pracy, MAC, blokady, wersja) |
-| WWW | `web.block`, `web.unblock`, `web.open` |
+| WWW | `web.block`, `web.unblock`, `web.open`, `net.block`, `net.unblock` (cały internet) |
+| USB | `usb.block`, `usb.unblock` |
 | Ekran | `screen.snap`, `screen.stream` (`mode`: pełny, `thumb`, `snaps`), `screen.show`, `screen.lock`, `screen.unlock` |
 | Personalizacja | `personalize.get`, `personalize.screen`, `personalize.theme`, `personalize.taskbar`, `wallpaper` |
 | Zasilanie | `power.shutdown`, `power.restart`, `power.logoff`, `power.cancel`, `power.wolprep` |
@@ -175,6 +176,8 @@ Natywny pomocnik **`StraznikScreen.exe`** (C++17, x64, bez zależności poza sys
 | Funkcja | Mechanizm |
 |---|---|
 | Blokada stron | Zasady przeglądarek w HKLM: Chrome, Edge, Opera (`URLBlocklist=*` + `URLAllowlist`), Firefox (`WebsiteFilter`). Opcjonalne zamknięcie procesów przeglądarek. |
+| Blokada internetu | Reguła Zapory Windows „Straznik Pracowni - blokada internetu”: ruch wychodzący, akcja *block*, wszystkie profile, adresy zdalne = wszystko poza 10/8, 172.16/12, 192.168/16, 127/8, 169.254/16, 224/3 (IPv4) oraz fc00::/7, fe80::/10, ff00::/8 (IPv6). Wyłączona zapora jest włączana (z ostrzeżeniem). Stan odczytywany z `FirewallPolicy\FirewallRules`. |
+| Blokada USB | Zasada `HKLM\SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices\Deny_All=1` („Wszystkie klasy magazynów wymiennych: odmów dostępu”) – pamięci USB, WPD (telefony), CD/DVD; urządzenia wejścia (HID) bez zmian. |
 | Tapeta | Zasady `Policies\System\Wallpaper` (wymuszenie) i `Policies\ActiveDesktop\NoChangingWallPaper` (blokada zmiany); odświeżenie pulpitu procesem na koncie ucznia. |
 | Ekran i uśpienie | Aktywny plan zasilania (`PowerWriteACValueIndex` / `PowerSetActiveScheme`), wygaszacz w HKU każdego konta, zasady blokujące zmianę. |
 | Motyw, pasek zadań | Wartości w HKU każdego konta + zasady komputera; `WM_SETTINGCHANGE` (ImmersiveColorSet, TraySettings). Widżety przez lokalne zasady grupy (`IGroupPolicyObject`, `Registry.pol`, `RefreshPolicyEx`), bo UCPD blokuje bezpośredni zapis. |

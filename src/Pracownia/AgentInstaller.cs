@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -111,7 +111,7 @@ namespace StraznikPracowni
         }
 
         /// <summary>
-        /// Zdejmuje wszystkie blokady Strażnika (strony, tapeta, ekran, motyw, pasek zadań, programy).
+        /// Zdejmuje wszystkie blokady Strażnika (strony, internet, USB, tapeta, ekran, motyw, pasek zadań, programy).
         /// Ustawienia (np. wybrana tapeta, czasy wygaszania) zostają – znika tylko blokada ich zmiany.
         /// </summary>
         public static (List<string> Removed, List<string> Problems) RemoveAllLocks()
@@ -132,6 +132,8 @@ namespace StraznikPracowni
             }
 
             Step("strony WWW", PolicyService.AreBrowsersBlocked, () => { PolicyService.UnblockBrowsers(); return null; });
+            Step("internet (zapora)", InternetBlockService.IsBlocked, () => { InternetBlockService.Unblock(); return null; });
+            Step("pamięci USB", UsbBlockService.IsBlocked, () => { UsbBlockService.Unblock(); return null; });
             Step("tapeta", () => PolicyService.GetWallpaperState().Locked,
                 () => PolicyService.ApplyWallpaper(PolicyService.GetWallpaperState().Choice, locked: false));
             Step("ekran i uśpienie", PersonalizationService.IsScreenLocked,

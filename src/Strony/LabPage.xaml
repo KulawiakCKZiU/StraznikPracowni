@@ -1,4 +1,4 @@
-<UserControl x:Class="StraznikPracowni.LabPage"
+﻿<UserControl x:Class="StraznikPracowni.LabPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>
@@ -82,14 +82,21 @@
                       Visibility="{Binding OnlineVisibility}" />
             <MenuItem Header="Prezentacja…" Tag="{Binding}" Click="Present_Click"
                       Visibility="{Binding OnlineVisibility}" />
-            <MenuItem Header="Blokada ekranu" Visibility="{Binding OnlineVisibility}">
-                <MenuItem Header="Zablokuj ekran" Tag="{Binding}" Click="LockScreen_Click" />
-                <MenuItem Header="Odblokuj ekran" Tag="{Binding}" Click="UnlockScreen_Click" />
+            <MenuItem Header="Blokada">
+                <MenuItem Header="Zablokuj ekran" Tag="{Binding}" Click="LockScreen_Click" Visibility="{Binding OnlineVisibility}" />
+                <MenuItem Header="Odblokuj ekran" Tag="{Binding}" Click="UnlockScreen_Click" Visibility="{Binding OnlineVisibility}" />
+                <Separator Visibility="{Binding OnlineVisibility}" />
+                <MenuItem Header="Zablokuj pamięci USB" Tag="{Binding}" Click="BlockUsb_Click" />
+                <MenuItem Header="Odblokuj pamięci USB" Tag="{Binding}" Click="UnblockUsb_Click" />
             </MenuItem>
             <Separator />
             <MenuItem Header="WWW">
                 <MenuItem Header="Zablokuj strony…" Tag="{Binding}" Click="BlockWeb_Click" />
                 <MenuItem Header="Odblokuj strony" Tag="{Binding}" Click="UnblockWeb_Click" />
+                <Separator />
+                <MenuItem Header="Zablokuj cały internet…" Tag="{Binding}" Click="BlockNet_Click" />
+                <MenuItem Header="Odblokuj internet" Tag="{Binding}" Click="UnblockNet_Click" />
+                <Separator />
                 <MenuItem Header="Otwórz stronę WWW…" Tag="{Binding}" Click="OpenUrl_Click"
                           Visibility="{Binding OnlineVisibility}" />
             </MenuItem>
@@ -178,7 +185,8 @@
                                 <TextBlock Text="&#xE793;" Style="{StaticResource LockIcon}" Foreground="{Binding ThemeLockBrush}" ToolTip="{Binding ThemeLockTip}" />
                                 <TextBlock Text="&#xE8A9;" Style="{StaticResource LockIcon}" Foreground="{Binding TaskbarLockBrush}" ToolTip="{Binding TaskbarLockTip}" />
                                 <TextBlock Text="&#xE8B9;" Style="{StaticResource LockIcon}" Foreground="{Binding WallLockBrush}" ToolTip="{Binding WallLockTip}" />
-                                <TextBlock Text="&#xE774;" Style="{StaticResource LockIcon}" Foreground="{Binding WebLockBrush}" ToolTip="{Binding WebLockTip}" Margin="0" />
+                                <TextBlock Text="&#xE774;" Style="{StaticResource LockIcon}" Foreground="{Binding WebLockBrush}" ToolTip="{Binding WebLockTip}" />
+                                <TextBlock Text="&#xE88E;" Style="{StaticResource LockIcon}" Foreground="{Binding UsbLockBrush}" ToolTip="{Binding UsbLockTip}" Margin="0" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource TilePill}" Background="#38FF1F7A" Visibility="{Binding ScreenLockedVisibility}">
@@ -275,7 +283,8 @@
                                     <TextBlock Text="&#xE793;" Style="{StaticResource LockIcon}" Foreground="{Binding ThemeLockBrush}" ToolTip="{Binding ThemeLockTip}" />
                                     <TextBlock Text="&#xE8A9;" Style="{StaticResource LockIcon}" Foreground="{Binding TaskbarLockBrush}" ToolTip="{Binding TaskbarLockTip}" />
                                     <TextBlock Text="&#xE8B9;" Style="{StaticResource LockIcon}" Foreground="{Binding WallLockBrush}" ToolTip="{Binding WallLockTip}" />
-                                    <TextBlock Text="&#xE774;" Style="{StaticResource LockIcon}" Foreground="{Binding WebLockBrush}" ToolTip="{Binding WebLockTip}" Margin="0" />
+                                    <TextBlock Text="&#xE774;" Style="{StaticResource LockIcon}" Foreground="{Binding WebLockBrush}" ToolTip="{Binding WebLockTip}" />
+                                    <TextBlock Text="&#xE88E;" Style="{StaticResource LockIcon}" Foreground="{Binding UsbLockBrush}" ToolTip="{Binding UsbLockTip}" Margin="0" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource TilePill}" Background="#38FF1F7A" Margin="6,0,0,0"
@@ -471,7 +480,7 @@
                         </StackPanel>
                     </Button>
                     <Button x:Name="LockButton" Style="{StaticResource BarButton}" Click="DropMenu_Click"
-                            ToolTip="Czarny ekran z komunikatem, mysz i klawiatura zablokowane">
+                            ToolTip="Czarny ekran z komunikatem albo blokada pamięci USB">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="Blokada" Style="{StaticResource BarLabel}" />
                             <TextBlock Text="&#xE70D;" Style="{StaticResource BarIcon}" FontSize="10" Margin="7,1,0,0" />
@@ -480,11 +489,14 @@
                             <ContextMenu>
                                 <MenuItem Header="Zablokuj ekran" Click="LockScreen_Click" />
                                 <MenuItem Header="Odblokuj ekran" Click="UnlockScreen_Click" />
+                                <Separator />
+                                <MenuItem Header="Zablokuj pamięci USB" Click="BlockUsb_Click" />
+                                <MenuItem Header="Odblokuj pamięci USB" Click="UnblockUsb_Click" />
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>
                     <Button x:Name="WebButton" Style="{StaticResource BarButton}" Click="DropMenu_Click"
-                            ToolTip="Blokada stron i otwieranie strony na zaznaczonych komputerach">
+                            ToolTip="Blokada stron, blokada całego internetu i otwieranie strony na zaznaczonych komputerach">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="WWW" Style="{StaticResource BarLabel}" />
                             <TextBlock Text="&#xE70D;" Style="{StaticResource BarIcon}" FontSize="10" Margin="7,1,0,0" />
@@ -493,6 +505,9 @@
                             <ContextMenu>
                                 <MenuItem Header="Zablokuj strony…" Click="BlockWeb_Click" />
                                 <MenuItem Header="Odblokuj strony" Click="UnblockWeb_Click" />
+                                <Separator />
+                                <MenuItem Header="Zablokuj cały internet…" Click="BlockNet_Click" />
+                                <MenuItem Header="Odblokuj internet" Click="UnblockNet_Click" />
                                 <Separator />
                                 <MenuItem Header="Otwórz stronę WWW…" Click="OpenUrl_Click" />
                             </ContextMenu>
