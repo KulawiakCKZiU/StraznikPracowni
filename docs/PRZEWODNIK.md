@@ -243,8 +243,13 @@ Lista zainstalowanych programów z wersją, rozmiarem i datą instalacji. Przy k
 
 Zestaw programów do zajęć (grafika, informatyka, zarządzanie). Przyciski otwierają **oficjalne strony producentów**.
 Zielony znacznik **„Zainstalowany”** pokazuje wersję, która już jest na komputerze. W wersji zdalnej widać,
-na ilu komputerach program jest zainstalowany. Niektóre programy, np. „Ścieżki”, da się zainstalować zdalnie
-na całej sali jednym kliknięciem.
+na ilu komputerach program jest zainstalowany. Niektóre programy da się zainstalować zdalnie na całej sali
+jednym kliknięciem (przycisk **„Zainstaluj”**):
+
+- **„Ścieżki”** – instalują się na koncie zalogowanego ucznia;
+- **WinRAR** (Zarządzanie → Programy narzędziowe) – instaluje się dla wszystkich kont, nikt nie musi być zalogowany.
+  Agent pobiera najnowszą polską wersję ze strony producenta i instaluje ją tylko wtedy, gdy instalator ma ważny podpis
+  cyfrowy producenta. Tam, gdzie ta wersja już jest, nic się nie zmienia.
 
 ### Czyszczenie
 

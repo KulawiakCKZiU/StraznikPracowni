@@ -121,7 +121,7 @@ prośby o klatkę kluczową i zdarzenia wejścia.
 | Pliki | `fs.places`, `fs.list`, `fs.read`, `fs.write`, `fs.mkdir`, `fs.rename`, `fs.delete` (fragmenty po 4 MB) |
 | Zbieranie prac | `collect.start`, `collect.status`, `collect.done` |
 | Konta | `accounts.list`, `accounts.create`, `accounts.update`, `accounts.delete`, `accounts.unlock` |
-| Programy | `programs.list` (+ ikony PNG), `programs.startup`, `programs.block`, `programs.unblock`, `programs.install` |
+| Programy | `programs.list` (+ ikony PNG), `programs.startup`, `programs.block`, `programs.unblock`, `programs.install`, `programs.installMachine` |
 | Czyszczenie | `cleanup.run` |
 | Agent | `agent.update`, `agent.uninstall` |
 
@@ -183,6 +183,7 @@ Natywny pomocnik **`StraznikScreen.exe`** (C++17, x64, bez zależności poza sys
 | Wake-on-LAN | Agent ok. 45 s po starcie i przed wyłączeniem ustawia `HiberbootEnabled=0` i „Wake on Magic Packet” na fizycznych kartach. Konsola zapamiętuje MAC z raportu agenta. |
 | Wyłączanie | `InitiateShutdown` z `SHUTDOWN_INSTALL_UPDATES`, zapas `shutdown.exe`. |
 | Instalacja programu | `programs.install`: `latest.yml` z wydania GitHub (electron-builder) → pobranie do `%ProgramData%\StraznikPracowni\Instalatory` (zapis tylko SYSTEM i administratorzy) → weryfikacja SHA-512 → `/S` na koncie ucznia; jedna automatyczna ponowna próba. |
+| Instalacja dla wszystkich kont | `programs.installMachine` (tylko programy z listy agenta, obecnie `winrar`): numer najnowszej polskiej wersji ze strony rarlab.com → pobranie `winrar-x64-NNNpl.exe` → weryfikacja podpisu Authenticode (`WinVerifyTrust` + wydawca „win.rar GmbH”) → `/S` na koncie SYSTEM. Ta sama wersja już zainstalowana (rejestr `Uninstall\WinRAR archiver`) – bez zmian. |
 
 Wszystkie blokady Strażnika są zdejmowane przy odinstalowaniu (`AgentInstaller.RemoveAllLocks`).
 
@@ -200,7 +201,7 @@ Wszystkie blokady Strażnika są zdejmowane przy odinstalowaniu (`AgentInstaller
   (`WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`, `MA_NOACTIVATE`) na osobnym wątku STA z DPI per-monitor.
   Klawisze dalej trafiają do prezentacji pod spodem. Telefon pokazuje wtedy okno prezentacji przez `PrintWindow`
   (`PW_RENDERFULLCONTENT`). Prezentacja dla uczniów przechwytuje monitor, więc uczniowie widzą zamrożony obraz.
-- **Kody QR:** własny koder (`Pilot/QrCode.cs`): tryb bajtowy, poziom korekcji M, wersje 1–10, wybór maski
+- **Kody QR:** własny koder (`src/Pilot/QrCode.cs`): tryb bajtowy, poziom korekcji M, wersje 1–10, wybór maski
   według kar. Bez bibliotek zewnętrznych.
 
 ## 10. Pliki, rejestr, dzienniki
@@ -222,35 +223,38 @@ z narzędziami C++ (MSVC) i Windows SDK 10.0.19041 lub nowszym (C++/WinRT) – t
 
 ```powershell
 # 1. Moduły natywne (opcjonalnie – gotowe pliki binarne są w repozytorium)
-PodgladEkranu\build.cmd
-CredentialProvider\build.cmd
+src\PodgladEkranu\build.cmd
+src\CredentialProvider\build.cmd
 
 # 2. Program
-dotnet build -c Release
-# wynik: bin\Release\net48\StraznikPracowni.exe
+dotnet build src -c Release
+# wynik: src\bin\Release\net48\StraznikPracowni.exe
 ```
 
 Moduły natywne są kompilowane z `/O2 /GS /guard:cf /W4 /WX /MT` (statyczne CRT, brak zależności).
 `StraznikScreen.exe` i `StraznikCP.dll` są osadzane w exe jako `EmbeddedResource`.
 
 **Konwencje repozytorium:** pliki źródłowe z końcami linii CRLF na dysku (`.gitattributes` normalizuje do LF w repo),
-komentarze i interfejs po polsku. Wersja w `StraznikPracowni.csproj` (`<Version>`), a znacznik kompilacji trafia
+komentarze i interfejs po polsku. Wersja w `src/StraznikPracowni.csproj` (`<Version>`), a znacznik kompilacji trafia
 do `InformationalVersion` i służy do automatycznej aktualizacji agentów.
 
 ## 12. Struktura repozytorium
 
 | Ścieżka | Zawartość |
 |---|---|
-| `*.xaml`, `*.xaml.cs` (katalog główny) | okna i strony WPF: zakładki, okna zdalnych poleceń, motyw (`Theme.xaml`) |
-| `*Service.cs` | logika lokalna: zasady przeglądarek, personalizacja, konta, programy, czyszczenie |
-| `Pracownia/` | konsola i agent: protokół, klucze, instalator, polecenia agenta, strumienie obrazu, pliki, zasilanie |
-| `Pilot/` | pilot w telefonie: hotspot, serwer HTTP, strona, zrzuty i zamrażanie, koder QR |
-| `PodgladEkranu/` | `StraznikScreen.cpp` – przechwytywanie, kodowanie, dekodowanie i wyświetlanie obrazu |
-| `CredentialProvider/` | `StraznikCP.cpp` – dostawca poświadczeń do zdalnego logowania |
-| `Narzedzia/` | osadzone zasoby: skrypt adresów stanowisk Veyon, ikony |
+| `README.md`, `LICENSE` | opis projektu i licencja MIT |
 | `Gotowy/` | gotowy do użycia `StraznikPracowni.exe` |
-| `docs/` | ta dokumentacja i zrzuty ekranu |
-| `PLAN.md` | historia rozwoju i decyzje projektowe wersja po wersji |
+| `docs/` | ta dokumentacja, zrzuty ekranu i `PLAN.md` – historia rozwoju i decyzje projektowe wersja po wersji |
+| `src/` | projekt (`StraznikPracowni.csproj`, `app.manifest`), punkt wejścia (`Program.cs`, `App.xaml`) i okno główne (`MainWindow.xaml`) |
+| `src/Strony/` | zakładki „Ten komputer” (`…Page.xaml`): Pulpit, WWW, Personalizacja, Konta, Programy, Pobieranie, Czyszczenie, Pilot, Pracownia |
+| `src/Okna/` | okna dialogowe (`…Window.xaml`): polecenia dla sali, instalator agenta, menedżer plików, komunikaty |
+| `src/Uslugi/` | logika lokalna (`…Service.cs`): zasady przeglądarek, personalizacja, konta, programy, czyszczenie, informacje o systemie |
+| `src/Wyglad/` | motyw (`Theme.xaml`), animowane tło, styl okien, upuszczanie plików, pomocnicze funkcje interfejsu |
+| `src/Pracownia/` | konsola i agent: protokół, klucze, instalator, polecenia agenta, strumienie obrazu, pliki, zasilanie |
+| `src/Pilot/` | pilot w telefonie: hotspot, serwer HTTP, strona, zrzuty i zamrażanie, koder QR |
+| `src/PodgladEkranu/` | `StraznikScreen.cpp` – przechwytywanie, kodowanie, dekodowanie i wyświetlanie obrazu |
+| `src/CredentialProvider/` | `StraznikCP.cpp` – dostawca poświadczeń do zdalnego logowania |
+| `src/Narzedzia/`, `src/Assets/`, `src/Fonts/` | osadzone zasoby: skrypt adresów stanowisk Veyon, ikony, czcionka Inter |
 
 ## 13. Ograniczenia i znane zachowania
 

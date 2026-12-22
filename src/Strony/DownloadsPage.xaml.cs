@@ -31,6 +31,11 @@ namespace StraznikPracowni
             /// agent pobiera najnowszą wersję i instaluje ją po cichu na koncie zalogowanego ucznia.
             /// </summary>
             public string InstallManifest;
+            /// <summary>
+            /// Program instalowany dla wszystkich kont (agent na koncie systemowym) – identyfikator z listy agenta
+            /// („programs.installMachine”); na komputerach uczniów zamiast „Pobierz” jest „Zainstaluj”.
+            /// </summary>
+            public string MachineInstall;
             /// <summary>Ikona wbudowana w Strażnika (EmbeddedResource) – gdy programu nie ma na tym komputerze.</summary>
             public string BuiltInIcon;
             /// <summary>Ikona jest już kafelkiem (własne tło i zaokrąglenie) – bez naszego tła, na całą powierzchnię.</summary>
@@ -64,6 +69,7 @@ namespace StraznikPracowni
             ["Veyon"] = "https://veyon.io/apple-touch-icon.png",
             ["WinSCP"] = "https://winscp.net/favicon.ico",
             ["PuTTY"] = "https://www.chiark.greenend.org.uk/~sgtatham/putty/putty.ico",
+            ["WinRAR"] = "https://www.win-rar.com/favicon.ico",
         };
 
         // Programy, których plik ma gorszą ikonę niż strona (Python: ikona instalatora, Veyon: mała ikona w ramce).
@@ -165,13 +171,20 @@ namespace StraznikPracowni
                            Url = "https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html", Letters = "Pu", Gradient = "PrimaryGradient", InstalledMatch = "PuTTY" },
         };
 
+        private static readonly Download[] Utilities =
+        {
+            new Download { Name = "WinRAR", Description = "Pakowanie i rozpakowywanie archiwów (RAR, ZIP, 7z i inne) – polska wersja. Bezpłatny okres próbny, w szkole wymagana licencja",
+                           Url = "https://www.win-rar.com/download.html?&L=9", Letters = "R", Gradient = "PrimaryGradient", InstalledMatch = "WinRAR",
+                           MachineInstall = "winrar" },
+        };
+
         private static Download SublimeText() =>
             new Download { Name = "Sublime Text", Description = "Edytor kodu (HTML, CSS) – wersja 3 lub nowsza 4",
                            Letters = "St", Gradient = "OrangeGradient", InstalledMatch = "Sublime Text",
                            Variants = new[] { ("ST 3", "https://www.sublimetext.com/3"), ("ST 4", "https://www.sublimetext.com/download") } };
 
         private IEnumerable<Download> All => new[] { CreativeCloud }.Concat(Adobe).Concat(Others)
-            .Concat(ItSections.SelectMany(s => s.Items)).Concat(new[] { Veyon }).Concat(Connection);
+            .Concat(ItSections.SelectMany(s => s.Items)).Concat(new[] { Veyon }).Concat(Utilities).Concat(Connection);
 
         private readonly MainWindow _main;
         private readonly RemoteScope _remote; // != null → komputery uczniów: stan instalacji u nich, strony otwierane u nich
@@ -197,6 +210,14 @@ namespace StraznikPracowni
 
             // Narzędzia wbudowane w Strażnika (bez pobierania z internetu) – instalowane na komputerze nauczyciela.
             if (remote == null) AddTools();
+
+            // Programy narzędziowe – na komputerach uczniów instalowane jednym przyciskiem dla wszystkich kont.
+            var utilitiesHeader = T("Programy narzędziowe", "H2");
+            utilitiesHeader.Margin = new Thickness(0, 24, 0, 10);
+            ManagePanel.Children.Add(utilitiesHeader);
+            var utilities = new UniformGrid { Columns = 2, Margin = new Thickness(-7, 0, -7, 0) };
+            foreach (var d in Utilities) utilities.Children.Add(MakeCard(d));
+            ManagePanel.Children.Add(utilities);
 
             // Łączność – zwykłe kafelki pobierania, w siatce 2 kolumn (jak „Narzędzia pracowni”).
             var connectionHeader = T("Łączność", "H2");
@@ -871,6 +892,7 @@ namespace StraznikPracowni
 
             var variants = d.Variants ?? new[] { (d.ButtonLabel, d.Url) };
             if (_remote != null && d.InstallManifest != null) variants = new[] { ("Zainstaluj", InstallPrefix + d.InstallManifest) };
+            if (_remote != null && d.MachineInstall != null) variants = new[] { ("Zainstaluj", InstallPrefix + MachinePrefix + d.MachineInstall) };
             var buttons = new UniformGrid { Rows = 1, Columns = variants.Length, Margin = new Thickness(0, 14, 0, 0), VerticalAlignment = VerticalAlignment.Bottom };
             for (int i = 0; i < variants.Length; i++)
             {
@@ -894,7 +916,7 @@ namespace StraznikPracowni
         /// Otwiera stronę w domyślnej przeglądarce. Przez Eksplorator, a nie bezpośrednio – program działa jako
         /// administrator, a przeglądarka (i pobrane pliki) powinna działać ze zwykłymi uprawnieniami.
         /// </summary>
-        private const string InstallPrefix = "install:";
+        private const string InstallPrefix = "install:", MachinePrefix = "machine:";
 
         private async void Download_Click(object sender, RoutedEventArgs e)
         {
@@ -930,11 +952,25 @@ namespace StraznikPracowni
         /// <summary>Instalacja na włączonych komputerach (agent pobiera najnowszą wersję i instaluje ją uczniowi).</summary>
         private async Task InstallRemoteAsync(Button button, string manifest)
         {
-            var d = All.First(x => x.InstallManifest == manifest);
+            bool machine = manifest.StartsWith(MachinePrefix);
+            var d = machine ? All.First(x => x.MachineInstall == manifest.Substring(MachinePrefix.Length))
+                            : All.First(x => x.InstallManifest == manifest);
             var online = _remote.Stations.Where(s => s.IsOnline).ToList();
             if (online.Count == 0)
             {
                 MessageDialog.Warning(Window.GetWindow(this), "Żaden z komputerów nie jest teraz włączony.");
+                return;
+            }
+            if (machine)
+            {
+                string on = online.Count == 1 ? "komputerze " + online[0].Name
+                    : $"{online.Count} {UiHelpers.Plural(online.Count, "komputerze", "komputerach", "komputerach")}";
+                if (!MessageDialog.Confirm(Window.GetWindow(this), "Zainstalować " + d.Name + "?",
+                        $"Na {on} agent pobierze ze strony producenta najnowszą polską wersję programu „{d.Name}”, sprawdzi jej " +
+                        "podpis cyfrowy i zainstaluje ją bez pytań dla wszystkich kont (nie trzeba nikogo logować).\n\n" +
+                        "Tam, gdzie ta wersja już jest, nic się nie zmieni.", "Zainstaluj")) return;
+                await RunInstallAsync(button, d, online, new Dictionary<string, object>
+                    { ["op"] = "programs.installMachine", ["program"] = d.MachineInstall });
                 return;
             }
             var noUser = online.Where(s => string.IsNullOrEmpty(s.User)).ToList();
@@ -949,13 +985,18 @@ namespace StraznikPracowni
 
             var targets = online.Except(noUser).ToList();
             if (targets.Count == 0) return;
+            await RunInstallAsync(button, d, targets, new Dictionary<string, object>
+                { ["op"] = "programs.install", ["manifest"] = manifest, ["name"] = d.Name });
+        }
+
+        private async Task RunInstallAsync(Button button, Download d, List<Station> targets, Dictionary<string, object> request)
+        {
             var content = button.Content;
             button.IsEnabled = false;
             button.Content = $"Instaluję na {targets.Count}…";
             try
             {
-                var results = await _remote.SendAllAsync(new Dictionary<string, object>
-                    { ["op"] = "programs.install", ["manifest"] = manifest, ["name"] = d.Name }, targets, timeoutMs: 15 * 60 * 1000);
+                var results = await _remote.SendAllAsync(request, targets, timeoutMs: 15 * 60 * 1000);
                 int ok = results.Count(r => RemoteScope.Succeeded(r.Reply));
                 MessageDialog.Show(Window.GetWindow(this), ok == results.Count ? DialogKind.Info : DialogKind.Warning, "Instalacja: " + d.Name,
                     RemoteScope.Summary(results, "Zainstalowano"));

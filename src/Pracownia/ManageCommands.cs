@@ -135,6 +135,22 @@ namespace StraznikPracowni
                     }
                 }
 
+                case "programs.installMachine":
+                {
+                    // Program dla wszystkich kont, instalowany na koncie systemowym. Tylko programy z listy agenta –
+                    // skąd pobrać i jak sprawdzić instalator, wie agent, nie konsola.
+                    string program = request.Str("program");
+                    if (program != "winrar") return Fail("Nieznany program.");
+                    lock (InstallSync)
+                    {
+                        AgentLog.Write($"{remote}: instalacja WinRAR (dla wszystkich kont)");
+                        var result = Installers.InstallWinRar(out string error);
+                        if (result == null) { AgentLog.Write($"Instalacja WinRAR: {error}"); return Fail(error); }
+                        AgentLog.Write($"Instalacja WinRAR: wersja {result}");
+                        return Ok(new Dictionary<string, object> { ["version"] = result });
+                    }
+                }
+
                 // ---------- Czyszczenie ----------
 
                 case "cleanup.run":

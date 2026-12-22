@@ -181,5 +181,11 @@ Jeden plik `StraznikPracowni.exe` (.NET Framework 4.8), tryby:
    ✅ 3.2.1: Poprawka migania ekranu nauczyciela u uczniów: zegar co 1 s wynosił czarne okno blokady nad obraz
    i dopiero potem obraz z powrotem (czasem widać było czarną klatkę). Teraz blokada leży zawsze tuż pod obrazem,
    a kolejność okien zmienia się tylko, gdy coś widocznego naprawdę je zasłoniło.
+   ✅ 3.3.0: WinRAR w Pobieraniu (Zarządzanie → Programy narzędziowe). Zdalnie „Zainstaluj” = programs.installMachine:
+   agent bierze najnowszy polski instalator z rarlab.com, sprawdza podpis Authenticode (win.rar GmbH) i instaluje „/S”
+   jako SYSTEM dla wszystkich kont (bez logowania ucznia); ta sama wersja już jest – nic nie robi.
+   Przeciąganie plików z Eksploratora do „Wyślij pliki” (program jako administrator – UIPI blokowało OLE drag&drop):
+   WM_DROPFILES przepuszczony filtrem okna (Wyglad/FileDrop.cs). Porządek w repozytorium: kod w src/ (Okna, Strony,
+   Uslugi, Wyglad, Pracownia, Pilot…), PLAN.md w docs/, w katalogu głównym tylko README, LICENSE, Gotowy, docs, src.
 5. **Dalej** – „Rozdaj / Zbierz prace” jednym kliknięciem dla całej sali (wrócimy później); test zdalnych zakładek z 2.13.0 na stanowiskach.
    ❌ Tryby sali (Lekcja/Sprawdzian/Wolne) i harmonogram – rezygnacja (decyzja 10.12.2026).

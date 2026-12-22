@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -35,6 +35,8 @@ namespace StraznikPracowni
             HeaderCaption.Text = $"Na {online.Count} {Pc(online.Count)}"
                 + (offline > 0 ? $"   ·   {offline} {UiHelpers.Plural(offline, "wyłączony zostanie pominięty", "wyłączone zostaną pominięte", "wyłączonych zostanie pominiętych")}" : "");
             ItemsList.ItemsSource = _items;
+            // Program działa jako administrator – zwykłe przeciąganie z Eksploratora Windows blokuje.
+            FileDrop.Enable(this, paths => { if (SetupPanel.IsEnabled) AddPaths(paths); });
             RowsList.ItemsSource = _rows;
             _items.CollectionChanged += (s, e) => UpdateSetup();
             Dest_Checked(null, null);
@@ -74,17 +76,6 @@ namespace StraznikPracowni
             {
                 if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK) AddPaths(new[] { dlg.SelectedPath });
             }
-        }
-
-        private void DropZone_DragOver(object sender, DragEventArgs e)
-        {
-            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) && SetupPanel.IsEnabled ? DragDropEffects.Copy : DragDropEffects.None;
-            e.Handled = true;
-        }
-
-        private void DropZone_Drop(object sender, DragEventArgs e)
-        {
-            if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) AddPaths(paths);
         }
 
         private void RemoveItem_Click(object sender, RoutedEventArgs e) =>
